@@ -1938,56 +1938,61 @@ async function dmAggOneDay(back) {
     const res = aggregateDay(db, st, d);
     log('[弹幕聚合] ✅ ' + d + '：' + res.sessions + ' 场 → ' + res.anchors + ' 个主播');
 
-// 同时聚合 Top20 发言人（供主播总览算集中度）
+    const { loadEvents } = require('./lib/sessiondetail');
+    const from = new Date(d + 'T00:00:00').getTime();
+    const to = from + 86400000;
+    const sessions = db.prepare("SELECT session_id, uid FROM live_session WHERE start_ms>=? AND start_ms<? AND session_id NOT LIKE 'off-%'").all(from, to);
+
+    // Top20 发言人（v2：从 dm_blob / dm_hot 解码）
     try {
       db.prepare('DELETE FROM dm_top_daily WHERE day=?').run(d);
-      const dayStart = new Date(d + 'T00:00:00').getTime();
-      const top = db.prepare(`
-        SELECT auid, u, n FROM (
-          SELECT l.uid AS auid, dd.uid AS u, COUNT(*) AS n
-          FROM danmaku dd JOIN live_session l ON l.session_id=dd.session_id
-          WHERE dd.type=1 AND dd.uid>0 AND dd.ts_ms>=? AND dd.ts_ms<?
-          GROUP BY l.uid, dd.uid
-          ORDER BY l.uid, n DESC
-        )`).all(dayStart, dayStart + 86400000);
-      const per = new Map();
-      for (const x of top) {
-        const a = per.get(x.auid) || [];
-        if (a.length < 20) { a.push(x); per.set(x.auid, a); }
-      }
       let cnt = 0;
-      for (const [auid, arr] of per) for (const x of arr) { st.insDmTop.run(d, auid, x.u, x.n); cnt++; }
+      for (const s of sessions) {
+        let evs;
+        try { evs = loadEvents(db, s.session_id, 0, 1); } catch (e) { continue; }
+        const m = new Map();
+        for (const e of evs) { if (Number(e.uid) > 0) m.set(e.uid, (m.get(e.uid) || 0) + 1); }
+        const arr = Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, 20);
+        for (const [u, n] of arr) { st.insDmTop.run(d, s.uid, u, n); cnt++; }
+      }
       log('[弹幕聚合] Top20 发言人：' + cnt + ' 条');
     } catch (e) { log('[弹幕聚合] Top20 失败: ' + e.message); }
 
-    // 同时聚合付费数据（供付费日报快速查询）
+    // 付费数据（v2：从 dm_blob / dm_hot 解码，不依赖 danmaku 表）
     try {
-      const payRows = db.prepare(`
-        SELECT date(l.start_ms/1000,'unixepoch','localtime') day, l.uid,
-          COUNT(DISTINCT CASE WHEN dd.type=2 THEN dd.uid END) gift_users,
-          COUNT(CASE WHEN dd.type=2 THEN 1 END) gift_cnt,
-          COUNT(DISTINCT CASE WHEN dd.type=3 THEN dd.uid END) guard_users,
-          COUNT(DISTINCT CASE WHEN dd.type=3 AND CAST(json_extract(dd.extra,'$.guard_level') AS INTEGER)=1 THEN dd.uid END) guard_lv1,
-          COUNT(DISTINCT CASE WHEN dd.type=3 AND CAST(json_extract(dd.extra,'$.guard_level') AS INTEGER)=2 THEN dd.uid END) guard_lv2,
-          COUNT(DISTINCT CASE WHEN dd.type=3 AND CAST(json_extract(dd.extra,'$.guard_level') AS INTEGER)=3 THEN dd.uid END) guard_lv3,
-          COUNT(DISTINCT CASE WHEN dd.type=4 THEN dd.uid END) sc_users,
-          COUNT(CASE WHEN dd.type=4 THEN 1 END) sc_cnt,
-          COUNT(DISTINCT CASE WHEN dd.type=4 AND CAST(json_extract(dd.extra,'$.price') AS REAL)<30 THEN dd.uid END) gang_users,
-          COUNT(CASE WHEN dd.type=4 AND CAST(json_extract(dd.extra,'$.price') AS REAL)<30 THEN 1 END) gang_cnt,
-          COUNT(DISTINCT dd.uid) pay_users
-        FROM danmaku dd JOIN live_session l ON l.session_id=dd.session_id
-        WHERE dd.uid>0 AND dd.type IN (2,3,4)
-          AND date(l.start_ms/1000,'unixepoch','localtime')=?
-        GROUP BY day, l.uid`).all(d);
-      for (const r of payRows) {
-        st.upsertPayDaily.run(d, r.uid, r.gift_users||0, r.gift_cnt||0, r.guard_users||0,
-          r.guard_lv1||0, r.guard_lv2||0, r.guard_lv3||0,
-          r.sc_users||0, r.sc_cnt||0, r.gang_users||0, r.gang_cnt||0, r.pay_users||0);
+      const byAnchor = new Map();
+      for (const s of sessions) {
+        let evs;
+        try { evs = loadEvents(db, s.session_id); } catch (e) { continue; }
+        for (const e of evs) {
+          if (!e.uid || (e.type !== 2 && e.type !== 3 && e.type !== 4)) continue;
+          let a = byAnchor.get(s.uid);
+          if (!a) {
+            a = { giftSet: new Set(), guardSet: new Set(), scSet: new Set(), gangSet: new Set(), paySet: new Set(), gift_cnt: 0, guard_cnt: 0, sc_cnt: 0, gang_cnt: 0, guard_lv1: 0, guard_lv2: 0, guard_lv3: 0 };
+            byAnchor.set(s.uid, a);
+          }
+          a.paySet.add(e.uid);
+          if (e.type === 2) { a.giftSet.add(e.uid); a.gift_cnt++; }
+          else if (e.type === 3) {
+            a.guardSet.add(e.uid); a.guard_cnt++;
+            const lv = Number(e.guardLevel) || 0;
+            if (lv === 1) a.guard_lv1++;
+            else if (lv === 2) a.guard_lv2++;
+            else if (lv === 3) a.guard_lv3++;
+          } else if (e.type === 4) {
+            a.scSet.add(e.uid); a.sc_cnt++;
+            if ((Number(e.price) || 0) < 30) { a.gangSet.add(e.uid); a.gang_cnt++; }
+          }
+        }
       }
-      log('[弹幕聚合] 付费数据：' + payRows.length + ' 行');
+      let payCnt = 0;
+      for (const [uid, a] of byAnchor) {
+        st.upsertPayDaily.run(d, uid, a.giftSet.size, a.gift_cnt, a.guardSet.size, a.guard_lv1, a.guard_lv2, a.guard_lv3,
+          a.scSet.size, a.sc_cnt, a.gangSet.size, a.gang_cnt, a.paySet.size);
+        payCnt++;
+      }
+      log('[弹幕聚合] 付费数据：' + payCnt + ' 行');
     } catch (e) { log('[弹幕聚合] 付费失败: ' + e.message); }
-
-    log('[弹幕聚合] ✅ ' + d + '：' + rows.length + ' 个主播');
   } catch (e) {
     log('[弹幕聚合] ❌ ' + e.message);
   }
