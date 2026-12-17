@@ -412,7 +412,7 @@ function onRedPacket(rec, ev) {
       // 【2026-12-13 修】亲密度红包不入库，START 也不要往待补表里写。
       //   原因：亲密度红包不花钱（price=0），NEW 分支里有 x.kind !== 'intimacy' 的拦截，
       //   但 START 分支原来是无条件暂存 → 这类红包的 START 到了就永久躺在 rp_pending 里，
-      //   NEW 永远不会来清理（来了也被拦掉）。实测 lot=29186970（示例主播 10:49）
+      //   NEW 永远不会来清理（来了也被拦掉）。实测 lot=12345678（示例主播 10:49）
       //   就是一条「亲密度红包×100」，主表里根本没有这个 lot。
       //   START 消息里没有 gift_name 字段，只能从 awards 的礼物名判断。
       const _isIntimacy = (function(){
@@ -436,7 +436,7 @@ function onRedPacket(rec, ev) {
     } else if (x.rp === 'winner') {
       const rows = Array.isArray(x.rows) ? x.rows : [];
       // 【2026-12-12】中奖者的礼物名不要靠 winner_info 的数组位置去猜——位置不固定，
-      // 猜出来的是别的字段（gift_coin 里混进 16639979 这种值就是这么来的）。
+      // 猜出来的是别的字段（gift_coin 里混进 12345678 这种值就是这么来的）。
       // 正确做法：用每人的 gift_id 去 dm_redpacket.awards 里查名字（awards 里是标准的 {gift_id,gift_name}）。
       let _awMap = null;
       try {
@@ -707,7 +707,7 @@ function onEvent(rec, ev) {
   }
 
   buffers.get(uid).push({
-    // 【2026-12-12】rel_sec 语义是「相对开播秒数」，这里按秒写入（原为毫秒差，实测 21440018）。
+    // 【2026-12-12】rel_sec 语义是「相对开播秒数」，这里按秒写入（原为毫秒差，实测值异常）。
     // ⚠️ 但请注意：这个字段在 v2 里是【死字段】，改它不影响任何页面显示 ——
     //   ① 落盘时被丢弃：dm_hot / dm_blob 的编码器只存 ts_ms 的差值(delta)，不存 rel_sec
     //   ② 查询侧不重算：/api/danmaku 返回的 rel_sec 是从旧存储还原出来的，与这里无关
@@ -1191,7 +1191,7 @@ setInterval(() => {
 }, 600000).unref?.();
 
 // 房间状态收敛：必须「连续 2 次」才认，避免 B站 状态抖动
-// 背景：2026-12-05 克罗雅下播后，批量接口在 live=1/0 之间抖动。
+// 背景：2026-12-05 某主播下播后，批量接口在 live=1/0 之间抖动。
 // 旧逻辑一旦看到 live=1 就 grace.delete()，导致宽限期被无限重置，场次永远结束不了。
 const roomState = new Map();   // uid -> { offCount, liveCount }
 
@@ -1284,7 +1284,7 @@ function reconcileRoomStatus(ch, isLive, now) {
 
 // ===== 兜底：基于快照时间戳强制收尾 =====
 // 背景：B站批量接口会在 live=1/0 之间抖动（实测同一房间 6 次里 2 次缺失、
-// 南町甚至 12 分钟内在播/下播反复跳），单靠「连续 N 次离线」判定不可靠。
+// 某主播甚至 12 分钟内在播/下播反复跳），单靠「连续 N 次离线」判定不可靠。
 // 这里每 2 分钟扫一遍：channel.is_living=0 且 最近 8 分钟没有 is_living=1 的快照
 // → 直接结束场次，不再依赖状态机计数。
 // ===== 【2026-12-11】未知 cmd 转储（抓红包事件用）=====
@@ -1296,8 +1296,8 @@ function reconcileRoomStatus(ch, isLive, now) {
 // 想彻底关掉：设 DUMP_UNKNOWN_CMDS=0。
 const DUMP_ON = process.env.DUMP_UNKNOWN_CMDS !== '0';
 // 【2026-12-11】白名单改成运行时读配置文件，改名单不用重启录制器。
-// 配置：config/dump-rooms.json  {"rooms":[25788785,...]}  或  {"all":true}
-let _dumpCfg = { rooms: new Set([25788785, 1727074031, 21692711]), all: false, mtime: 0 };
+// 配置：config/dump-rooms.json  {"rooms":[10000001,...]}  或  {"all":true}
+let _dumpCfg = { rooms: new Set([]), all: false, mtime: 0 };
 function _loadDumpCfg() {
   const f = path.join(__dirname, '..', 'config', 'dump-rooms.json');
   try {
@@ -1375,7 +1375,7 @@ function endOpenSession(ch, endMs, reason) {
 
     // 【2026-12-12】下播后用 dm_session_stat（archive.js 全量重算，幂等）覆盖 live_session 的金额。
     // 原因：live_session 的金额是录制时「增量累加」出来的，一旦事件重复投递就永久虚高且无法自愈
-    //       （实测示例主播 12-11：增量 ￥25,686，全量重算 ￥3,180，差 8 倍）。
+    //       （实测示例主播 12-11：增量 ￥…，全量重算 ￥…，差 8 倍）。
     // 覆盖前先把旧值存进 live_session_guard_bak，可随时回溯或回滚。
     try {
       const sm = db.prepare('SELECT skey FROM session_map WHERE session_id=?').get(row.session_id);
@@ -1420,12 +1420,12 @@ function endOpenSession(ch, endMs, reason) {
 }
 
 // ===== 巡查兜底：不依赖状态机，直接看「多久没有在播快照」 =====
-// 背景：B站批量接口会在 live=1/0 之间抖动（实测南町 12 分钟内反复跳），
+// 背景：B站批量接口会在 live=1/0 之间抖动（实测某主播 12 分钟内反复跳），
 // 单靠「连续 N 次离线」判定不可靠。这里每 2 分钟扫一遍，
 // channel.is_living=0 且 最近 8 分钟没有 is_living=1 快照 → 强制收尾。
 const STALE_OFF_MS = 5 * 60000;   // 5 分钟无在播快照就收尾（B站下播后 WS 不断开，最长延迟就是这个）
 // 【2026-12-10】snapshot.is_living 和 channel.is_living 是两个独立来源：
-// 实测羽啾已下播（channel.is_living=0），但 snapshot 仍每分钟写 is_living=1，
+// 实测某主播已下播（channel.is_living=0），但 snapshot 仍每分钟写 is_living=1，
 // 导致上面「5 分钟无在播快照」永远不成立，场次一直挂着。
 // 这里额外记录「channel 明确下播」的起始时刻，持续 OFF_CONFIRM_MS 就直接收尾。
 const OFF_CONFIRM_MS = 3 * 60000;
@@ -1682,7 +1682,7 @@ async function snapshotLoop() {
         // 这条走的是 5 列版本，会留下 online_count=NULL；补成完整 8 列，
       // 同接用 WS 报的实时值（info.online 其实是人气值，不是同接）
       // 只给「在播」或「有进行中场次」的主播写快照
-      // 否则 79 个频道 × 每分钟 = 11.4 万行/天，约 8.5MB/天，是原来的 4 倍
+      // 否则 全部监控频道 × 每分钟 = 11.4 万行/天，约 8.5MB/天，是原来的 4 倍
       if (isLive || sessions.has(Number(ch.uid))) {
         // 去重：WS 心跳路径也在写快照，两边撞在一起会多出重复行（实测占 21.3%）
         const _lu = Number(ch.uid);
@@ -1869,7 +1869,7 @@ async function dailyFansSweep() {
     } catch (e) {
       fail++;
     }
-    await new Promise(r => setTimeout(r, 1200));   // 每个间隔 1.2 秒，79 个约 1.6 分钟
+    await new Promise(r => setTimeout(r, 1200));   // 每个间隔 1.2 秒，全部约 1.6 分钟
   }
   log(`[每日粉丝] 完成：成功 ${ok} / 失败 ${fail}，耗时 ${Math.round((Date.now()-t0)/60000)} 分钟`);
 }
@@ -2014,7 +2014,7 @@ async function fansMonitorLoop() {
           ok++;
         }
       } catch (e) {}
-      await new Promise(r => setTimeout(r, 1200));   // 1.2 秒/个，79 个约 1.6 分钟
+      await new Promise(r => setTimeout(r, 1200));   // 1.2 秒/个，全部约 1.6 分钟
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     log(`[粉丝监控] 采集完成 ${ok}/${channels.length}，耗时 ${secs}s`);
@@ -2299,7 +2299,7 @@ async function main() {
   }
 
   // 阶段 2b：先查在播状态，在播的优先连（关键优化）
-  // 79 个频道全连要 ~60 秒，但在播的可能只有 10-20 个
+  // 全部监控频道全连要 ~60 秒，但在播的可能只有 10-20 个
   // 先连在播的（10 秒内完成），离线的延后慢速连，避免启动漏弹幕
 
   // ===== 交接模式判定 =====
@@ -2508,7 +2508,7 @@ async function main() {
   }, msUntilDailyFans());
   log(`[每日粉丝] 下次采集 ${Math.round(msUntilDailyFans()/3600000)} 小时后（每天 ${String(FANS_HOUR).padStart(2,"0")}:${FANS_MIN}）`);
 
-  // 粉丝团抓取：每天 02:00（2026-12-07 实测 1 秒/页全量 79 主播约 36 分钟，零失败）
+  // 粉丝团抓取：每天 02:00（2026-12-07 实测 1 秒/页全量主播约 36 分钟，零失败）
   setTimeout(fanmedalLoop, msUntilFanmedal());
   log(`[粉丝团] 下次抓取 ${Math.round(msUntilFanmedal()/3600000)} 小时后（每天 ${FANMEDAL_HOUR}:00）`);
   setTimeout(weeklyWalCheckpoint, msUntilWeekly());

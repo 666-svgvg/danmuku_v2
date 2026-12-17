@@ -96,6 +96,9 @@ const ADMIN_SESSIONS = new Set();
 // 允许访问管理后台的公网 IP（你的电脑）
 // 内网/本机永远是自己人；公网只认名单里的
 const ADMIN_IPS = new Set((process.env.ADMIN_IPS || '').split(',').map(x => x.trim()).filter(Boolean));
+// 记录登录过管理后台的 IP（内存）：这些 IP 的访问不计入访客统计
+const ADMIN_SEEN_IPS = new Set();
+function _reqIp(req) { return (req && req.socket && req.socket.remoteAddress || '').replace('::ffff:', ''); }
 // ===== 「自己人 IP」判定（访客统计要剔除）=====
 // 依据：1) 内网/本机  2) ADMIN_IPS  3) 最近访问过 /admin 的（从访问日志读，60 秒缓存）
 let _selfIpsCache = { at: 0, set: null };
@@ -122,6 +125,7 @@ function isSelfIp(ip) {
   if (!ip) return true;
   const x = String(ip).replace('::ffff:', '').trim();
   if (!x) return true;
+  if (ADMIN_SEEN_IPS.has(x)) return true;
   if (/^(127\.|::1|localhost)/.test(x)) return true;
   if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x)) return true;
   if (x.startsWith('100.')) return true;
@@ -136,6 +140,7 @@ function adminIpAllowed(req) {
   return false;
 }
 function adminAuthed(req) {
+  try { if (ADMIN_SESSIONS.has((req.headers.cookie || '').match(/admin_sess=([a-f0-9]+)/)?.[1] || '')) ADMIN_SEEN_IPS.add(_reqIp(req)); } catch (e) {}
   // 仅凭口令会话保护（不再要求 IP 白名单 —— 出口 IP 会变；ADMIN_IPS 只用于访客统计）
   const cookie = req.headers.cookie || '';
   for (const c of cookie.split(';')) {
@@ -874,10 +879,10 @@ function warmDailyCache() {
 // 绝不能用 toISOString()：服务器 CST 是 UTC+8，凌晨 0-8 点会算成前一天
 // 数据分界点：2026-12-10 00:00
 // 【2026-12-12 改】原为 12-07。用户决定：12-10 之前的场次统一用外部数据（外部数据源/外部数据），
-// 因为本地录制在 12-07~12-09 仍有 12~16% 的流水缺口（12-07 缺口几乎全来自 秋凛子Rinco -￥42,812）。
+// 因为本地录制在 12-07~12-09 仍有 12~16% 的流水缺口（12-07 缺口几乎全来自 某主播 -￥…）。
 // 【2026-12-12 续】切点抽到 lib/cutover.js 作为单一来源：
 //   之前 server.js 与 lib/active.js 各写一份，server.js 改了 active.js 没改，
-//   导致 12-07~09 被外部+本地重复计算（秋凛子多 ￥101,411）。
+//   导致 12-07~09 被外部+本地重复计算（某主播多 ￥101,411）。
 // 回滚：改 lib/cutover.js 里的 2026, 11, 10（两处调用方自动跟随）。
 const { CUTOVER_MS } = require('./lib/cutover');
 const CUTOVER_STR = '2026-12-07 00:00:00';
@@ -1012,7 +1017,7 @@ function localMonthRows(month) {
       -- 【2026-12-13 修】「全 0 假场次」的排除条件原来写在 JOIN ON 里，只能用 live_session 字段。
       --   但 off- 场次的 live_session 三个字段常是 0（金额还没回写），
       --   而 dm_session_stat 里其实有钱 → 被误排除。
-      --   实测：示例主播 off-1789460279-20261212 live 全 0、stat ￥2,312.6 被丢掉。
+      --   实测：示例主播 off-10000001-20261212 live 全 0、stat 金额被丢掉。
       --   挪到 WHERE 后可以同时看 st，只要有金额就保留。
       AND ( l.session_id IS NULL
             OR NOT (COALESCE(l.total_income,0)=0 AND COALESCE(l.danmaku_count,0)=0 AND COALESCE(l.interaction_count,0)=0)
@@ -1326,7 +1331,7 @@ function monthBoard(month) {
   // 【2026-12-12 修】covered 必须也遵守 CUTOVER，否则 12-07~09 会被「双边排除」：
   //   本地数据被 localMonthRows 的 l.start_ms>=CUTOVER 排除，
   //   外部数据被这里的 covered 排除 → 那几天的流水凭空消失。
-  // 实测秋凛子 12-07~12-09 约 ￥140,000 因此消失，月度直播只剩 ￥6,496。
+  // 实测某主播 12-07~12-09 约 ￥…因此消失，月度直播只剩 ￥…。
   for (const x of db.prepare(`SELECT DISTINCT date(start_ms/1000,'unixepoch','localtime') d
       FROM live_session WHERE start_ms>=? AND start_ms<? AND start_ms>=${CUTOVER_MS}`).all(from, to)) covered.add(x.d);
 
@@ -1376,8 +1381,8 @@ function monthBoard(month) {
 
   // 【2026-12-13】记录「本地真实直播时长」—— 必须在 extParts 合并之前取。
   //   extParts 会给 hours 加分，之后再用 hours 判断「有没有真实直播」就失效了。
-  //   （踩过：惑姬Waku 外部 64 分钟让 hours=1.1，度人Tabibito 外部 421 分钟让 hours=7，
-  //     于是「hours===0 就用月表兜底」的判断永远不成立，月表 ￥1,267.6 / ￥138.3 用不上）
+  //   （踩过：某主播 外部 64 分钟让 hours=1.1，某主播 外部 421 分钟让 hours=7，
+  //     于是「hours===0 就用月表兜底」的判断永远不成立，月表 ￥…/ ￥…用不上）
   const localRealHours = new Map();
   for (const r of byUid.values()) localRealHours.set(r.uid, Number(r.hours || 0));
 
@@ -1410,7 +1415,7 @@ function monthBoard(month) {
   //   实测 2026-12 有数位这样的主播，
   //   他们原来在月度直播和排行榜里完全不显示 → 与流水总览对不上。
   //   【口径依据】用户确认：外部数据本来就含下播流水
-  //   （佐证：月表里 effective_days=0 却有 revenue>0 的，12 月就有 8 位、合计 ￥6,558）。
+  //   （佐证：月表里 effective_days=0 却有 revenue>0 的，12 月就有 8 位、合计 ￥…）。
   //   所以这里用月表补，不会重复计算——这些人本地本来就没有直播场次。
   const monthKey = month.replace('-', '');
   // 切点之前的月表占比（用于避免 12-10 之后重复计算）
@@ -1455,12 +1460,12 @@ function monthBoard(month) {
       //   【2026-12-13 修】原来要求 cur.src === 'local'，太严：
       //     被 extParts 补过的主播 src 会变成 'mixed'，于是走不到这里，
       //     月表明明更全却不用。
-      //     实测 惑姬Waku 月表 ￥1,267.6、实际只算出 ￥398.5（ext ￥241.5 + off ￥157）；
-      //         度人Tabibito 月表 ￥138.3、实际只算出 ￥0.3。
+      //     实测 某主播 月表 ￥…、实际只算出 ￥…（ext ￥…+ off ￥…）；
+      //         某主播 月表 ￥…、实际只算出 ￥…。
       //   现在改成只看「有没有真实直播时长」：
       //     hours === 0 说明本月没有一场真正的直播（只有下播收入/外部数据），
       //     这时月表一定更全，直接用。有真实直播的场次不会命中这个条件。
-      if (process.env.MB_DEBUG && /惑姬|度人/.test(nm)) {
+      if (process.env.MB_DEBUG && /某主播|某主播/.test(nm)) {
         console.log('[MB_DEBUG] ' + nm + ' cur.hours=' + cur.hours + ' cur.sessions=' + cur.sessions +
           ' cur.revenue=' + cur.revenue + ' cur.src=' + cur.src + ' | 月表 revenue=' + e.revenue);
       }
@@ -2303,7 +2308,7 @@ const api = {
         const { loadEvents } = require('./lib/sessiondetail');
         // 只扫区间内、该主播的场次，最多 50 场（防止一次扫太多块）
         // 【2026-12-11 修】原来这里无条件解码 12 场，即使 sc_index 已经覆盖了这些场次。
-        // 实测 uid=56748733 的 SC 历史要 1.1 秒，几乎全花在重复解码上。
+        // 实测 uid=某 uid 的 SC 历史要 1.1 秒，几乎全花在重复解码上。
         // 现在先查 sc_index 已覆盖的场次，只解码没覆盖的。
         const coveredSids = new Set(
           db.prepare('SELECT DISTINCT session_id FROM sc_index' +
@@ -3058,7 +3063,7 @@ const api = {
         const cnt = t === 2 ? Math.max(1, Number(e.count) || 1) : 1;
         let amt = pr * cnt;
         // 【2026-12-11】舰长去重：B站 每次开通会推两条事件（官方标价 + 真实价），
-        // 不去重会让流水曲线翻倍（实测 ￥41,261 vs 报表 ￥20,458）。
+        // 不去重会让流水曲线翻倍（实测 ￥…vs 报表 ￥…）。
         // 规则和 lib/archive.js 一致：丢弃「开通了X长」这种纯固定文案的那条。
         if (t === 3 && /^开通了(舰长|提督|总督)$/.test(String(e.text || ''))) amt = 0;
         if (amt > 0) {
@@ -3528,7 +3533,7 @@ const api = {
       WHERE l.uid=? AND l.start_ms>=? AND l.start_ms<?
         -- 【2026-12-13 修】必须加切点过滤 ——
         --   原来这里不卡 CUTOVER，而 localMonthRows（全站页用）是卡的，
-        --   两边口径不一致导致同一个主播在两个页面收入不同（实测示例主播差 ￥15,666）。
+        --   两边口径不一致导致同一个主播在两个页面收入不同（实测示例主播有差异）。
         --   切点前的数据统一用外部数据源外部数据，本地录制那部分不准。
         AND l.start_ms >= ${CUTOVER_MS}
         -- 排除 off- 场次（下播期间的收礼容器）
@@ -3610,7 +3615,7 @@ const api = {
     // 【2026-12-13 修】补上「下播期间」的流水（off- 场次）
     //   下播后收到的礼物/舰长挂在 off-<uid>-<日期> 这个容器场次上。
     //   主查询为了「场次列表」把这些排除了，但金额必须计入总流水 ——
-    //   否则明细页会比全站页少算（实测示例主播 12 月少 ￥11,730）。
+    //   否则明细页会比全站页少算（实测示例主播 12 月少 ￥…）。
     //   全站页（localMonthRows）是包含 off- 的，两边必须一致。
     try {
       const offRows = db.prepare(
@@ -3638,7 +3643,7 @@ const api = {
     //   有些主播整月没有真实直播场次，但下播期间仍收到舰长续费/礼物 ——
     //   这类人只有 external_stats（月表）里有数，本地一场都没有。
     //   不加这段的话，主播详情页会比「主播总览」少算（实测 12 月有 11 位，
-    //   合计约 ￥16,700，如 綾奈奈奈 详情页 ￥276 vs 总览 ￥1,026）。
+    //   合计约 ￥…，如 某主播 详情页 ￥…vs 总览 ￥…）。
     //   ⚠️ 只补「切点前」那部分（× preRatio），切点后的已经由本地 off- 覆盖，避免重复。
 
     // 【2026-12-13 新增】盲盒：盒数 + 观众盈亏，按切点合并外部 + 本地
@@ -3785,7 +3790,7 @@ const api = {
     try {
       // 【判据】只看「本地真实直播场次」，不能看外部补进来的 ——
       //   外部场次的 duration_min 也有值，会把 hasRealSessions 误判成 true，
-      //   兜底就被跳过了（踩过：艾因Eine 只补了 ext_session 的 ￥361.9，没补到月表的 ￥944.6）。
+      //   兜底就被跳过了（踩过：某主播 只补了 ext_session 的 ￥…，没补到月表的 ￥…）。
       const hasRealSessions = rows.some(r => (r.src !== 'ext') && ((r.duration_min || 0) > 0 || (r.danmaku_count || 0) > 0));
       if (!hasRealSessions) {
         const monthKey = month.replace('-', '');
@@ -3806,7 +3811,7 @@ const api = {
             //   这类主播本地只有 off- 收入、没有真实场次，月表明显更全，
             //   所以直接用月表整月值（不乘 preRatio），只补差额部分。
             // 【算法】月表值 = 最终应有值，用「差额补足」而不是「累加」，
-            //   否则会把已经算过的 off- 再加一遍（踩过：艾因Eine 变成 ￥1,306 而非 ￥944）。
+            //   否则会把已经算过的 off- 再加一遍（踩过：某主播 变成 ￥1,306 而非 ￥944）。
             const target = Number(es.revenue) || 0;
             const gap = Math.max(0, target - (sum.total || 0));
             // 【条件】和 monthBoard 第 1200 行完全对齐：
@@ -3815,8 +3820,8 @@ const api = {
             //   两个都满足才覆盖，否则保持原样 —— 否则会把已有真实流水的场次改高。
             // 【与 monthBoard 完全对齐】只看「本地真实直播时长」——
             //   外部场次（src='ext'）的时长不算，本月没有一场真正的本地直播才兜底。
-            //   （踩过：惑姬Waku 外部 64 分钟、度人Tabibito 外部 421 分钟，
-            //     如果把它们算进「有真实直播」就永远不兜底，月表 ￥1,267.6 / ￥138.3 用不上）
+            //   （踩过：某主播 外部 64 分钟、某主播 外部 421 分钟，
+            //     如果把它们算进「有真实直播」就永远不兜底，月表 ￥…/ ￥…用不上）
             const localRealMin = rows.filter(r => r.src !== 'ext').reduce((a, r) => a + (r.duration_min || 0), 0);
             if (gap > 0.01 && localRealMin === 0 && target > (sum.total || 0)) {
               sum.gift  = Math.max(sum.gift  || 0, Number(es.gift)       || 0);
@@ -4020,12 +4025,12 @@ const api = {
 
   // 每日场次统计（供主播日报的日期条用）
   // 【2026-12-13 修】金额口径原来不含下播期间收入（`NOT LIKE 'off-%'`），
-  //   与 /api/report/day 差 ￥23,325（实测 12-11：day=￥286,323 / days=￥262,998）。
+  //   与 /api/report/day 差 ￥…（实测 12-11：day=￥…/ days=￥…）。
   //   现在拆成两个口径，一次查询同时给出：
   //     sessions / danmaku  —— 只算真实直播场次（off- 不是一场直播）
   //     revenue             —— **含** off- 的下播期间收入（真实收入，必须计入）
   //   金额取 COALESCE(st.total_income, l.total_income) —— 与全站口径一致
-  //   （live_session 对 off- 场次的金额是滞后的，实测 12-12 有 30 场不一致、差 ￥4,856）。
+  //   （live_session 对 off- 场次的金额是滞后的，实测 12-12 有 30 场不一致、差 ￥…）。
   '/api/report/days': (q) => {
     const limit = Math.min(Number(q.get('limit')) || 60, 400);
     const uid = Number(q.get('uid')) || 0;
@@ -4419,8 +4424,8 @@ const api = {
       // 【2026-12-13 新增】外部月表兜底，口径和 monthBoard 情形二完全一致：
       //   本月「本地真实直播时长为 0」的主播（只有下播收入/纯外部数据），
       //   月表一定更全，用月表值替换。
-      //   不加这段的话，流水总览会比主播总览少算（实测 12 月少 ￥1,008，
-      //   惑姬Waku ￥398.5 vs ￥1,267.6、度人Tabibito ￥0.3 vs ￥138.3）。
+      //   不加这段的话，流水总览会比主播总览少算（实测 12 月少 ￥…，
+      //   某主播 ￥398.5 vs ￥1,267.6、某主播 ￥0.3 vs ￥138.3）。
       try {
         const mm = (q.get('month') || '').replace('-', '');
         if (mm) {
@@ -5513,7 +5518,7 @@ const api = {
       if (uid > 0) list = list.filter(r => Number(r.uid) === uid);
       if (!list.length) continue;
 
-      // 把 79 个主播的月度数据汇总成一行
+      // 把 全部主播的月度数据汇总成一行
       let sessions = 0, minutes = 0, danmaku = 0, interaction = 0, payers = 0;
       let gift = 0, guard = 0, sc = 0, revenue = 0, activeDays = 0;
       for (const r of list) {
@@ -5539,7 +5544,7 @@ const api = {
         interaction: Math.round(interaction),
         payers,
         // 【2026-12-12】不要在累加中间取整：79 位主播 × 4 个金额字段，
-        // 每项 round 一次会累计出 ￥2.6 的假误差（实测与 monthly-all 对不上）。
+        // 每项 round 一次会累计出 ￥…的假误差（实测与 monthly-all 对不上）。
         // 只在最终输出时取两位。
         gift, guard, sc, revenue
       });
@@ -5613,7 +5618,7 @@ const api = {
     return res;
   },
 
-  // 月度直播页：一次性返回所有主播的当月汇总（避免前端发 79 个请求）
+  // 月度直播页：一次性返回所有主播的当月汇总（避免前端发 全部主播请求）
   '/api/report/monthly-all': (q) => {
     const month = q.get('month') || localMonth();
     const ck3 = 'mall:' + month;
@@ -6606,6 +6611,7 @@ function handleRequest(req, res) {
         }
         const tok = crypto.randomBytes(24).toString('hex');
         ADMIN_SESSIONS.add(tok);
+        try { ADMIN_SEEN_IPS.add(_reqIp(req)); } catch (e) {}
         if (ADMIN_SESSIONS.size > 20) { const first = ADMIN_SESSIONS.values().next().value; ADMIN_SESSIONS.delete(first); }
         res.writeHead(302, {
           'Set-Cookie': 'admin_sess=' + tok + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800',

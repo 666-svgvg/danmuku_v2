@@ -5694,7 +5694,7 @@ async function renderNickSearch(app) {
         '<button id="nkNick" class="' + (!isUid ? 'on' : '') + '">按昵称</button>' +
         '<button id="nkUid" class="' + (isUid ? 'on' : '') + '">按 UID</button>' +
       '</div>' +
-      '<input id="nkQ" placeholder="' + (isUid ? '输入 UID，例如 402755565' : '输入昵称关键词，支持部分匹配') + '" style="width:320px" value="' + esc(kw) + '">' +
+      '<input id="nkQ" placeholder="' + (isUid ? '输入 UID，例如 12345678' : '输入昵称关键词，支持部分匹配') + '" style="width:320px" value="' + esc(kw) + '">' +
       '<button id="nkGo">搜索</button>' +
     '</div>' +
     '<div class="row" style="padding:0 16px 14px"><span class="muted" style="font-size:12px">' +
@@ -5898,7 +5898,7 @@ async function renderUserSearch(app){
     <button onclick="srMode('nick')" style="float:right;font-size:12px;padding:5px 14px">SC/盲盒/红包搜索 →</button></h2>
     <div class="row" style="padding:0 16px 14px">
       <form id="usForm" onsubmit="return false" style="display:inline;margin:0">
-        <input id="usQ" type="text" name="dm_uid_search" placeholder="输入 UID，例如 402755565" style="width:300px" value="${esc(st.uid)}">
+        <input id="usQ" type="text" name="dm_uid_search" placeholder="输入 UID，例如 12345678" style="width:300px" value="${esc(st.uid)}">
       </form>
       <button id="usGo">查询</button>
       <span class="muted" style="font-size:12px">按 UID 精确查</span>
