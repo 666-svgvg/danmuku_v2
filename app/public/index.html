@@ -498,12 +498,9 @@ function rangeOf(ns){
   const r = d[map[ns] || 'all'] || d.all || { min:null, max:null };
   // 特别注意：如果数据最新日期早于今天（当天还没采到），max 要用今天，
   // 否则「今天」按钮会被误判为无数据而禁用
-  if (ns === 'fans') {
-    const now = new Date();
-    const td = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
-    return { min: r.min, max: (!r.max || r.max < td) ? td : r.max };
-  }
-  return r;
+  const now = new Date();
+  const td = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
+  return { min: r.min, max: (!r.max || r.max < td) ? td : r.max };
 }
 
 // 给 date input 加 min/max（浏览器原生限制，选不到范围外的日期）
