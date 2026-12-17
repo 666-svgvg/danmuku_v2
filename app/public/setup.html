@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>直播间管理</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{background:#0f1115;color:#dfe4ea;font-family:system-ui,-apple-system,sans-serif;margin:0;padding:24px}
+h1{font-size:20px;margin:0 0 6px}h2{font-size:14px;color:#8b95a5;margin:20px 0 10px}
+a{color:#6aa9ff;text-decoration:none}.muted{color:#5a6472;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+th{text-align:left;color:#7c8aa0;font-weight:500;padding:6px 8px;border-bottom:1px solid #1e232c;font-size:12px}
+td{padding:6px 8px;border-bottom:1px solid #15191f;vertical-align:top}
+input,select,button,textarea{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #2a3240;background:#161a20;color:#dfe4ea}
+button{cursor:pointer}button:hover{border-color:#6aa9ff}
+button.mini{padding:2px 8px;font-size:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8b95a5}
+.live{color:#7ee787}.off{color:#7c8aa0}.hid{color:#e0a458}
+#msg{margin-top:12px;font-size:13px;min-height:18px}
+.tabs{display:flex;gap:6px;margin:14px 0 6px;border-bottom:1px solid #1e232c;flex-wrap:wrap}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:none}
+.tabs button.on{background:#1a2028;border-color:#2a3240;color:#fff}
+.panel{display:none}.panel.on{display:block}
+pre{white-space:pre-wrap;word-break:break-all;background:#12161c;padding:12px;border-radius:8px;max-height:520px;overflow:auto;font-size:12px}
+.cards{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.card{background:#161a20;border:1px solid #222833;border-radius:8px;padding:10px 14px;min-width:120px}
+.card .k{font-size:11px;color:#7c8aa0}.card .v{font-size:18px;font-weight:600}
+</style></head><body>
+<h1>直播间管理</h1>
+<div class="muted">修改写入 <code>config.json</code> / 数据库，录制器自动热加载。 <a href="/">← 返回主站首页</a></div>
+<div class="tabs">
+  <button data-p="chan" class="on">频道管理</button>
+  <button data-p="groups">分组管理</button>
+  <button data-p="cfg">配置</button>
+  <button data-p="backup">备份与维护</button>
+  <button data-p="monitor">体检</button>
+  <button data-p="stat">系统状态</button>
+  <button data-p="logs">运行日志</button>
+  <button data-p="svc">服务状态</button>
+</div>
+
+<div id="p-chan" class="panel on">
+<h2>添加直播间</h2>
+<div class="row">
+  <label class="field">直播间号 room_id（uid/room_id 填一个即可）<input id="rid" placeholder="例如 21692711"></label>
+  <label class="field">主播 uid（可代替 room_id）<input id="uid" placeholder="例如 3821157"></label>
+  <label class="field">名字（可选）<input id="uname" placeholder="留空自动查"></label>
+  <label class="field">分组（可选）<input id="group" placeholder="如 VirtuaReal"></label>
+  <button id="add">添加</button>
+</div>
+<div class="muted" style="margin-top:6px">分组会立即同步到网站的分类筛选。</div>
+<h2>当前名单</h2>
+<table><thead><tr><th>uid</th><th>room_id</th><th>名字</th><th>分组</th><th>状态</th><th>操作</th></tr></thead>
+<tbody id="tb"></tbody></table>
+<div class="muted" style="margin-top:6px">「隐藏」= 网站不显示该主播，但仍在名单里继续录制（适合临时下线/不公开的主播）。</div>
+<h2>远程管理口令</h2>
+<div class="row">
+  <label class="field">新口令（至少 6 位）<input id="admpw" type="password" placeholder="远程访问 /admin、/setup 时用"></label>
+  <button id="admpwBtn">保存口令</button>
+</div>
+<div class="muted" id="admpwHint">本机（127.0.0.1）访问免登录；局域网其他设备或公网访问需要输入这个口令登录 /admin。口令保存在 app/admin.key。</div>
+</div>
+
+<div id="p-groups" class="panel">
+<h2>分组列表</h2>
+<table><thead><tr><th>分组</th><th>人数</th><th>操作</th></tr></thead><tbody id="grpBody"></tbody></table>
+<h2>分组排序（groupOrder，从前往后）</h2>
+<div class="row"><label class="field">用英文逗号分隔分组名<input id="grpOrder" style="width:420px" placeholder="分组A,分组B"></label><button id="grpOrderSave">保存排序</button></div>
+<div class="muted" style="margin-top:6px">没写进排序的分组按名字排在后面。</div>
+</div>
+
+<div id="p-cfg" class="panel">
+<div class="muted" id="cfgPath"></div>
+<div class="row" style="margin-top:10px">
+  <label class="field">快照间隔-在播（秒）<input id="cfgLive" type="number" min="1" style="width:120px"></label>
+  <label class="field">快照间隔-空闲（秒）<input id="cfgIdle" type="number" min="1" style="width:120px"></label>
+  <label class="field">网站端口 port（留空=默认8788）<input id="cfgPort" style="width:140px"></label>
+  <label class="field">监听地址 host（留空=127.0.0.1）<input id="cfgHost" style="width:160px" placeholder="公网服务填 0.0.0.0"></label>
+</div>
+<div style="margin-top:10px"><label class="field">nameAlias（外部数据主播名映射，JSON 对象，可留空 {}）<br><textarea id="cfgAlias" style="width:min(720px,96%);height:110px;font-family:monospace">{}</textarea></label></div>
+<div class="row" style="margin-top:10px"><button id="cfgSave">保存配置</button></div>
+<div class="muted" style="margin-top:6px">端口/监听地址改动需要重启网站进程才生效（录制器无需动）。</div>
+</div>
+
+<div id="p-backup" class="panel">
+<h2>数据概况</h2>
+<div class="cards" id="dataCards"></div>
+<div class="row">
+  <button id="bkCreate">立即备份数据库</button>
+  <button id="maintWal">WAL 检查点并收缩</button>
+  <button id="maintCache">清空接口缓存</button>
+</div>
+<h2>备份文件（app/backups）</h2>
+<table><thead><tr><th>文件名</th><th>大小</th><th>时间</th><th>操作</th></tr></thead><tbody id="bkBody"></tbody></table>
+<div class="muted" id="bkDir" style="margin-top:4px"></div>
+</div>
+
+<div id="p-monitor" class="panel">
+<h2>积压体检</h2><div id="monBacklog" class="muted">加载中…</div>
+<h2>数据缺口（dm_gap）</h2><div id="monGaps" class="muted">加载中…</div>
+<h2>漏录列表（dm_missed）</h2><div id="monMissed" class="muted">加载中…</div>
+<h2>存储概况</h2><div id="monStorage" class="muted">加载中…</div>
+</div>
+
+<div id="p-stat" class="panel">
+<div class="cards" id="statCards"></div>
+<h2>头像缓存</h2>
+<div class="row"><span id="avaInfo" class="muted">加载中…</span><button class="mini" id="avaRefresh">全部刷新</button></div>
+<h2>正在录制</h2><table><thead><tr><th>场次</th><th>主播</th><th>标题</th><th>开播时间</th></tr></thead><tbody id="sbLive"></tbody></table>
+<h2>最近结束的场次</h2><table><thead><tr><th>场次</th><th>UID</th><th>开始</th><th>结束</th><th>分钟</th><th>收入</th><th>弹幕</th></tr></thead><tbody id="sbRecent"></tbody></table>
+</div>
+
+<div id="p-logs" class="panel">
+<div class="row"><label class="field">日志源<select id="logSrc"><option value="web">web.log</option><option value="rec">rec.log</option><option value="health">health.log</option><option value="access">access（最新）</option><option value="storage">storage-stat.log</option></select></label><label class="field">行数<input id="logN" value="200" style="width:80px"></label><button id="logLoad">刷新</button></div>
+<pre id="logOut">点「刷新」加载</pre>
+</div>
+
+<div id="p-svc" class="panel">
+<div class="row" id="svcCtl">
+  <button class="mini" data-svc="all" data-act="restart">全部：重启</button>
+  <button class="mini" data-svc="all" data-act="stop">全部：关闭</button>
+  <button class="mini" data-svc="web" data-act="restart">网站：重启</button>
+  <button class="mini" data-svc="web" data-act="stop">网站：关闭</button>
+  <button class="mini" data-svc="recorder" data-act="restart">录制器：重启</button>
+  <button class="mini" data-svc="recorder" data-act="stop">录制器：关闭</button>
+</div>
+<div class="muted" style="margin:6px 0 10px">可单独或一起控制网站、录制器。重启会短暂断开几秒后自动回来；关闭后需要手动重新启动（本地可再双击 start.bat）。</div>
+<table><thead><tr><th>服务</th><th>状态</th><th>启动时间</th><th>重启次数</th></tr></thead><tbody id="svcBody"></tbody></table>
+<div class="muted" id="svcHint"></div>
+</div>
+
+<div id="msg"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]})}
+function msg(t){var el=document.getElementById('msg'); if(el) el.textContent=t||''}
+async function api(p,body){
+  const r=await fetch(p,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({error:'bad response'}));
+  if(!r.ok||j.error) throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+function fmtSize(n){ n=Number(n)||0; return n>1048576 ? (n/1048576).toFixed(1)+' MB' : (n/1024).toFixed(1)+' KB'; }
+function fmtT(ms){ if(!ms) return '-'; const d=new Date(ms); return d.toLocaleString('zh-CN',{hour12:false}); }
+document.querySelectorAll('.tabs button').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('on'));
+    document.getElementById('p-'+b.dataset.p).classList.add('on');
+    if(b.dataset.p==='stat') loadStat(); if(b.dataset.p==='svc') loadSvc(); if(b.dataset.p==='logs') loadLog();
+    if(b.dataset.p==='groups') loadGroups(); if(b.dataset.p==='cfg') loadCfg(); if(b.dataset.p==='backup') loadBackup(); if(b.dataset.p==='monitor') loadMonitor();
+  };
+});
+
+// ===== 频道管理 =====
+async function load(){
+  try{
+    const d=await api('/api/setup/channels');
+    const tb=document.getElementById('tb'); tb.innerHTML='';
+    for(const c of d.channels){
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+c.uid+'</td><td>'+c.room_id+'</td><td>'+esc(c.uname)+'</td><td>'+esc(c.group||'')+'</td>'
+        +'<td>'+(c.living?'<span class="live">● 在播</span>':'<span class="off">离线</span>')+(c.hidden?' <span class="hid">（隐藏）</span>':'')+'</td>'
+        +'<td><button class="mini" data-act="e" data-uid="'+c.uid+'">编辑</button> '
+        +'<button class="mini" data-act="h" data-uid="'+c.uid+'" data-h="'+(c.hidden?1:0)+'">'+(c.hidden?'显示':'隐藏')+'</button> '
+        +'<button class="mini" data-act="d" data-uid="'+c.uid+'" data-n="'+esc(c.uname)+'">删除</button></td>';
+      tb.appendChild(tr);
+    }
+    msg('共 '+d.channels.length+' 个直播间');
+  }catch(e){ msg('加载失败: '+e.message); }
+}
+document.getElementById('add').onclick=async function(){
+  const rid=Number(document.getElementById('rid').value)||undefined;
+  const uid=Number(document.getElementById('uid').value)||undefined;
+  if(!rid&&!uid){ msg('room_id 或 uid 至少填一个'); return; }
+  msg('查询中…');
+  try{ const r=await api('/api/setup/channels/add',{room_id:rid,uid:uid,uname:document.getElementById('uname').value||undefined,group:document.getElementById('group').value||undefined}); msg('已添加: '+r.channel.uname+' ('+r.channel.uid+') room '+r.channel.room_id);
+    ['rid','uid','uname','group'].forEach(id=>document.getElementById(id).value=''); load(); }
+  catch(e){ msg('添加失败: '+e.message); }
+};
+document.getElementById('tb').onclick=async function(ev){
+  const b=ev.target.closest('button'); if(!b) return;
+  const uid=Number(b.dataset.uid);
+  try{
+    if(b.dataset.act==='d'){ if(!confirm('确定删除 '+b.dataset.n+' 吗？（删除后不再录制并从网站隐藏，历史数据保留）')) return; await api('/api/setup/channels/delete',{uid}); msg('已删除'); }
+    else if(b.dataset.act==='h'){ await api('/api/setup/channels/update',{uid,hidden: Number(b.dataset.h)?0:1}); msg(Number(b.dataset.h)?'已显示':'已隐藏（仍继续录制）'); }
+    else {
+      const d=await api('/api/setup/channels'); const c=(d.channels||[]).find(x=>Number(x.uid)===uid)||{};
+      const uname=prompt('主播名字：',c.uname||''); if(uname===null) return;
+      const room=prompt('直播间号 room_id：',c.room_id||''); if(room===null) return;
+      const group=prompt('分组（留空=不分组）：',c.group||''); if(group===null) return;
+      if(!(Number(room)>0)){ msg('room_id 必须是正整数'); return; }
+      await api('/api/setup/channels/update',{uid,uname,room_id:Number(room),group}); msg('已保存');
+    }
+    load();
+  }catch(e){ msg('操作失败: '+e.message); }
+};
+async function loadKey(){
+  try{ const d=await api('/api/setup/admin-key');
+    document.getElementById('admpwHint').textContent='本机访问免登录；远程访问需要口令登录 /admin（当前'+(d.set?'已设置口令':'未设置')+'，文件：'+d.file+'）。';
+  }catch(e){}
+}
+document.getElementById('admpwBtn').onclick=async function(){
+  const k=document.getElementById('admpw').value.trim();
+  if(k.length<6){ msg('口令至少 6 位'); return; }
+  try{ await api('/api/setup/admin-key',{key:k}); document.getElementById('admpw').value=''; msg('管理口令已保存（远程登录请用新口令）'); loadKey(); }
+  catch(e){ msg('保存失败: '+e.message); }
+};
+
+// ===== 分组管理 =====
+async function loadGroups(){
+  try{
+    const d=await api('/api/setup/groups');
+    const tb=document.getElementById('grpBody'); tb.innerHTML='';
+    for(const g of d.groups){
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(g.name)+'</td><td>'+g.n+'</td>'
+        +'<td><button class="mini" data-g="'+esc(g.name)+'" data-act="r">重命名</button> '
+        +'<button class="mini" data-g="'+esc(g.name)+'" data-act="x">解散</button></td>';
+      tb.appendChild(tr);
+    }
+    if(!d.groups.length) tb.innerHTML='<tr><td colspan="3" class="muted">暂无分组</td></tr>';
+    document.getElementById('grpOrder').value=(d.groupOrder||[]).join(',');
+  }catch(e){ msg('加载分组失败: '+e.message); }
+}
+document.getElementById('grpBody').onclick=async function(ev){
+  const b=ev.target.closest('button'); if(!b) return;
+  try{
+    if(b.dataset.act==='r'){ const to=prompt('新分组名：',b.dataset.g); if(!to||to===b.dataset.g) return; await api('/api/setup/groups/rename',{from:b.dataset.g,to}); msg('已重命名'); }
+    else { if(!confirm('解散分组「'+b.dataset.g+'」？组内主播会变成未分组')) return; await api('/api/setup/groups/delete',{name:b.dataset.g}); msg('已解散'); }
+    loadGroups(); load();
+  }catch(e){ msg('操作失败: '+e.message); }
+};
+document.getElementById('grpOrderSave').onclick=async function(){
+  const order=document.getElementById('grpOrder').value.split(',').map(s=>s.trim()).filter(Boolean);
+  try{ await api('/api/setup/groups/order',{order}); msg('排序已保存'); }catch(e){ msg('保存失败: '+e.message); }
+};
+
+// ===== 配置 ===== 
+async function loadCfg(){
+  try{
+    const d=await api('/api/setup/config');
+    document.getElementById('cfgPath').textContent='配置文件：'+d.path;
+    document.getElementById('cfgLive').value=d.snapshotLiveSec;
+    document.getElementById('cfgIdle').value=d.snapshotIdleSec;
+    document.getElementById('cfgPort').value=d.port;
+    document.getElementById('cfgHost').value=d.host;
+    document.getElementById('cfgAlias').value=JSON.stringify(d.nameAlias||{},null,2);
+  }catch(e){ msg('加载配置失败: '+e.message); }
+}
+document.getElementById('cfgSave').onclick=async function(){
+  let alias={}; try{ alias=JSON.parse(document.getElementById('cfgAlias').value||'{}'); if(!alias||typeof alias!=='object'||Array.isArray(alias)) throw new Error('必须是对象'); }catch(e){ msg('nameAlias 不是合法 JSON 对象: '+e.message); return; }
+  try{
+    const r=await api('/api/setup/config',{snapshotLiveSec:Number(document.getElementById('cfgLive').value),snapshotIdleSec:Number(document.getElementById('cfgIdle').value),port:document.getElementById('cfgPort').value.trim(),host:document.getElementById('cfgHost').value.trim(),nameAlias:alias});
+    msg(r.restartNeeded?'配置已保存（端口/监听地址改动需重启网站生效）':'配置已保存');
+  }catch(e){ msg('保存失败: '+e.message); }
+};
+
+// ===== 备份与维护 =====
+async function loadBackup(){
+  try{
+    const d=await api('/api/setup/data-info');
+    const cards=[['场次',d.sessions],['已结束',d.ended],['直播中',d.living],['频道',d.channels],['隐藏频道',d.hiddenChannels],['最早场次',d.first_ms?fmtT(d.first_ms).slice(0,10):'-'],['最近场次',d.last_ms?fmtT(d.last_ms).slice(0,10):'-'],['数据库',fmtSize(d.dbBytes)],['WAL',fmtSize(d.walBytes)]];
+    document.getElementById('dataCards').innerHTML=cards.map(c=>'<div class="card"><div class="k">'+c[0]+'</div><div class="v">'+esc(c[1])+'</div></div>').join('');
+  }catch(e){ msg('加载数据概况失败: '+e.message); }
+  try{
+    const d=await api('/api/setup/backups');
+    document.getElementById('bkDir').textContent='备份目录：'+d.dir;
+    const tb=document.getElementById('bkBody'); tb.innerHTML='';
+    for(const f of d.files){
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(f.name)+'</td><td>'+fmtSize(f.bytes)+'</td><td>'+fmtT(f.mtime)+'</td>'
+        +'<td><a href="/api/setup/backups/download?name='+encodeURIComponent(f.name)+'">下载</a> <button class="mini" data-f="'+esc(f.name)+'">删除</button></td>';
+      tb.appendChild(tr);
+    }
+    if(!d.files.length) tb.innerHTML='<tr><td colspan="4" class="muted">暂无备份</td></tr>';
+  }catch(e){ msg('加载备份列表失败: '+e.message); }
+}
+document.getElementById('bkCreate').onclick=async function(){ msg('备份中…'); try{ const r=await api('/api/setup/backups/create'); msg('已备份：'+r.name+' ('+fmtSize(r.bytes)+')'); loadBackup(); }catch(e){ msg('备份失败: '+e.message); } };
+document.getElementById('bkBody').onclick=async function(ev){ const b=ev.target.closest('button'); if(!b) return; if(!confirm('删除备份 '+b.dataset.f+' ？')) return; try{ await api('/api/setup/backups/delete',{name:b.dataset.f}); msg('已删除'); loadBackup(); }catch(e){ msg('删除失败: '+e.message); } };
+document.getElementById('maintWal').onclick=async function(){ try{ await api('/api/setup/maintenance',{action:'wal-checkpoint'}); msg('WAL 检查点完成'); loadBackup(); }catch(e){ msg('失败: '+e.message); } };
+document.getElementById('maintCache').onclick=async function(){ try{ await api('/api/setup/maintenance',{action:'clear-cache'}); msg('缓存已清空'); }catch(e){ msg('失败: '+e.message); } };
+
+// ===== 体检（移植自 /admin）=====
+async function loadMonitor(){
+  try{ const b=await api('/admin/api/backlog'); document.getElementById('monBacklog').innerHTML=(b.items||[]).map(x=>'<span style="color:'+(x.level==='bad'?'#f1528f':x.level==='warn'?'#e0a458':'#7ee787')+'">'+esc(x.name)+': '+x.value+'</span>').join(' · ')||'无'; }catch(e){ document.getElementById('monBacklog').textContent='读取失败: '+e.message; }
+  try{ const g=await api('/admin/api/gaps'); document.getElementById('monGaps').innerHTML='共 '+g.total+' 条 · 合计 ￥'+Number(g.sum||0).toFixed(2)+' · 已修正 '+g.applied; }catch(e){ document.getElementById('monGaps').textContent='读取失败: '+e.message; }
+  try{ const m=await api('/admin/api/missed'); document.getElementById('monMissed').textContent='共 '+m.total+' 条 · 未解决 '+m.unresolved; }catch(e){ document.getElementById('monMissed').textContent='读取失败: '+e.message; }
+  try{ const s=await api('/admin/api/storage'); document.getElementById('monStorage').textContent='DB '+fmtSize(s.dbBytes)+' · WAL '+fmtSize(s.walBytes)+' · 分块 '+s.blocks+' · 场次映射 '+s.sessions; }catch(e){ document.getElementById('monStorage').textContent='读取失败: '+e.message; }
+}
+
+// ===== 系统状态 =====
+async function loadAva(){ try{ const a=await api('/api/setup/avatars'); document.getElementById('avaInfo').textContent='已缓存 '+a.cached+' / '+a.total+' 个头像 · '+fmtSize(a.bytes)+' · 最近 '+(a.last?fmtT(a.last):'-'); }catch(e){ document.getElementById('avaInfo').textContent='读取失败: '+e.message; } }
+document.getElementById('avaRefresh').onclick=async function(){ try{ await api('/api/setup/avatars/refresh',{}); msg('已开始后台刷新头像，约 1~2 分钟完成'); setTimeout(loadAva, 3000); }catch(e){ msg('失败: '+e.message); } };
+async function loadStat(){ loadAva();
+  try{
+    const s=await api('/api/setup/status');
+    const cards=[['进程内存 RSS', (s.mem.rss/1048576).toFixed(0)+' MB'],['堆使用', (s.mem.heapUsed/1048576).toFixed(0)+' MB'],['数据库', ((s.dbBytes||0)/1048576).toFixed(1)+' MB'],['WAL', ((s.walBytes||0)/1048576).toFixed(1)+' MB'],['热区行数', s.hotRows],['归档块', s.blobBlocks],['场次', s.sessions],['频道', s.channels],['运行', Math.round(s.uptime)+' s']];
+    document.getElementById('statCards').innerHTML=cards.map(c=>'<div class="card"><div class="k">'+c[0]+'</div><div class="v">'+esc(c[1])+'</div></div>').join('');
+    document.getElementById('sbLive').innerHTML=(s.living||[]).map(x=>'<tr><td>'+esc(x.session_id)+'</td><td>'+esc(x.uname||x.uid)+'</td><td>'+esc(x.title)+'</td><td>'+fmtT(x.start_ms)+'</td></tr>').join('')||'<tr><td colspan="4" class="muted">无</td></tr>';
+    document.getElementById('sbRecent').innerHTML=(s.recent||[]).map(x=>'<tr><td>'+esc(x.session_id)+'</td><td>'+x.uid+'</td><td>'+fmtT(x.start_ms)+'</td><td>'+fmtT(x.end_ms)+'</td><td>'+(x.duration_min||0)+'</td><td>'+(x.total_income||0).toFixed(2)+'</td><td>'+(x.danmaku_count||0)+'</td></tr>').join('')||'<tr><td colspan="7" class="muted">无</td></tr>';
+  }catch(e){ document.getElementById('statCards').innerHTML='<div class="muted">加载失败: '+esc(e.message)+'</div>'; }
+}
+async function loadLog(){
+  const el=document.getElementById('logOut'); el.textContent='加载中…';
+  try{ const d=await api('/api/setup/logs?src='+encodeURIComponent(document.getElementById('logSrc').value)+'&n='+(Number(document.getElementById('logN').value)||200)); el.textContent=(d.rows||[]).join('\n')||d.note||'（空）'; }
+  catch(e){ el.textContent='加载失败: '+e.message; }
+}
+document.getElementById('logLoad').onclick=loadLog;
+async function fmtLocal(s){ if(!s) return '-'; var t=new Date(s); if(isNaN(t.getTime())) return String(s); var p=function(n){return String(n).padStart(2,'0');}; return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())+' '+p(t.getHours())+':'+p(t.getMinutes())+':'+p(t.getSeconds()); }
+function loadStat(){ loadAva(); }
+async function loadSvcUnused(){}
+async function loadSvcX(){}
+function loadSvc(){
+  try{ const d=await api('/api/setup/services');
+    document.getElementById('svcBody').innerHTML=(d.services||[]).map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.active)+'</td><td>'+esc(fmtLocal(x.since))+'</td><td>'+(x.restarts||0)+'</td></tr>').join('')||'<tr><td colspan="4" class="muted">（非 Linux systemd 环境或服务未安装）</td></tr>';
+    document.getElementById('svcHint').textContent = (d.services&&d.services.length)?('系统已运行 '+Math.round(d.system_uptime_sec||0)+' 秒'):'仅 Linux systemd 环境（服务名 danmaku-v2-web / danmaku-v2-recorder）可读';
+  }catch(e){ document.getElementById('svcHint').textContent='加载失败: '+e.message; }
+}
+document.getElementById('svcCtl').onclick=async function(ev){
+  const b=ev.target.closest('button'); if(!b) return;
+  const t=b.dataset.svc, act=b.dataset.act;
+  const names={all:'网站和录制器',web:'网站',recorder:'录制器'};
+  if(!confirm('确定'+(act==='restart'?'重启':'关闭')+names[t]+'？'+(act==='stop'?'关闭后需要手动重新启动。':''))) return;
+  try{ await api('/api/setup/services/'+t+'/'+act,{}); msg('已发送'+(act==='restart'?'重启':'关闭')+'指令'); }catch(e){ msg('失败: '+e.message); }
+};
+load(); loadKey();
+</script></body></html>

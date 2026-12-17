@@ -1,0 +1,24 @@
+# 依赖
+node_modules/
+
+# 运行数据（不要提交）
+data/
+logs/
+backup/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.key
+*.env
+
+# 运行时/临时
+appdata/
+*.bak
+*.bak-*
+*.bak2
+
+# 系统
+.DS_Store
+Thumbs.db
