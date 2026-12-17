@@ -141,9 +141,7 @@ LICENSE                  GPL-3.0
 
 ## 参考来源
 
-只列真正参考过代码 / 格式的项目：
-
-- [VR_douchong（千秋紫莹）](https://github.com/QianQiuZy/VR_douchong) — 参考其 B站接口请求限速策略（`getDanmuInfo` 全局串行、最小间隔 3 秒）
+- [VR_douchong（千秋紫莹）](https://github.com/QianQiuZy/VR_douchong) 
 - [danmakus](https://danmakus.com/) — 参考其事件块压缩存储格式（紧凑 blob）
 - 详细对照（哪些参考/移植、哪些改造、哪些自有）：[参考-千秋对照](./docs/参考-千秋对照.md)
 
