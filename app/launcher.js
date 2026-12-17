@@ -17,7 +17,7 @@ function updateUrlFiles() {
   try {
     const fsm = require('fs');
     const base = 'http://' + BROWSE + ':' + PORT;
-    const map = { '打开主站.url': base + '/', '打开管理页.url': base + '/setup' };
+    const map = { '打开主站.url': base + '/', '打开管理页.url': base + '/admin' };
     for (const name of Object.keys(map)) {
       const f = path.join(DIR, '..', name);
       const want = '[InternetShortcut]\r\nURL=' + map[name] + '\r\n';

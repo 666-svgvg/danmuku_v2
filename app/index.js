@@ -9,6 +9,7 @@ const { mapLimit, jitter } = require('./lib/limiter');
 const bili = require('./lib/bili');
 const store = require('../lib/store');   // v2 热区写入（下播流水用）
 const fanmedal = require('./lib/fanmedal');
+const overlapLib = require('./lib/overlap');
 const overlapLocal = require('./lib/overlapLocal');
 
 const CONFIG_PATH = process.env.CONFIG || path.join(__dirname, 'config.json');
@@ -412,7 +413,7 @@ function onRedPacket(rec, ev) {
       // 【2026-12-13 修】亲密度红包不入库，START 也不要往待补表里写。
       //   原因：亲密度红包不花钱（price=0），NEW 分支里有 x.kind !== 'intimacy' 的拦截，
       //   但 START 分支原来是无条件暂存 → 这类红包的 START 到了就永久躺在 rp_pending 里，
-      //   NEW 永远不会来清理（来了也被拦掉）。实测 lot=12345678（示例主播 10:49）
+      //   NEW 永远不会来清理（来了也被拦掉）。实测 lot=29186970（示例主播 10:49）
       //   就是一条「亲密度红包×100」，主表里根本没有这个 lot。
       //   START 消息里没有 gift_name 字段，只能从 awards 的礼物名判断。
       const _isIntimacy = (function(){
@@ -436,7 +437,7 @@ function onRedPacket(rec, ev) {
     } else if (x.rp === 'winner') {
       const rows = Array.isArray(x.rows) ? x.rows : [];
       // 【2026-12-12】中奖者的礼物名不要靠 winner_info 的数组位置去猜——位置不固定，
-      // 猜出来的是别的字段（gift_coin 里混进 12345678 这种值就是这么来的）。
+      // 猜出来的是别的字段（gift_coin 里混进 16639979 这种值就是这么来的）。
       // 正确做法：用每人的 gift_id 去 dm_redpacket.awards 里查名字（awards 里是标准的 {gift_id,gift_name}）。
       let _awMap = null;
       try {
@@ -491,7 +492,7 @@ function checkMultiMonthGuard(rec, ev) {
   const price = Number(x.price) || 0;
   const totalCoin = Number(x.total_coin) || 0;
   const perMonth = num ? Math.round(totalCoin / num) : 0;
-  log('[多月舰长] ' + (rec.channel && rec.channel.uname || '') + ' num=' + num + ' price=' + price + ' total=' + totalCoin);
+  log('[多月舰长] 需核对 anchor=' + (rec.channel && rec.channel.uname || '') + ' num=' + num + ' price=' + price + ' total=' + totalCoin);
   try { fs.appendFileSync(path.join(__dirname, '..', 'logs', 'guard-multimonth.jsonl'),
     JSON.stringify({ ts: Date.now(), anchor: rec.channel && rec.channel.uname, uid: ev.uid, uname: ev.uname, num, price, total_coin: totalCoin, extra: ev.extra }) + '\n'); } catch (e) {}
 }
@@ -607,8 +608,8 @@ function onEvent(rec, ev) {
             try {
               const _ar = dbMod.archiveOnEnd(existing.session_id);
               if (_ar && _ar.blocks) log(`[${rec.channel.uname}] 切分归档 ${_ar.blocks} 块`);
-              require('../pay-agg').aggSession(db, existing.session_id);
-              require('../sc-index').indexOne(db, existing.session_id);
+              require('../tools/数据修复/pay-agg.js').aggSession(db, existing.session_id);
+              require('../tools/数据修复/sc-index.js').indexOne(db, existing.session_id);
             } catch (e2) {}
           } catch (e) {}
           existing = null;
@@ -707,7 +708,7 @@ function onEvent(rec, ev) {
   }
 
   buffers.get(uid).push({
-    // 【2026-12-12】rel_sec 语义是「相对开播秒数」，这里按秒写入（原为毫秒差，实测值异常）。
+    // 【2026-12-12】rel_sec 语义是「相对开播秒数」，这里按秒写入（原为毫秒差，实测 21440018）。
     // ⚠️ 但请注意：这个字段在 v2 里是【死字段】，改它不影响任何页面显示 ——
     //   ① 落盘时被丢弃：dm_hot / dm_blob 的编码器只存 ts_ms 的差值(delta)，不存 rel_sec
     //   ② 查询侧不重算：/api/danmaku 返回的 rel_sec 是从旧存储还原出来的，与这里无关
@@ -1274,6 +1275,16 @@ function reconcileRoomStatus(ch, isLive, now) {
     log(`[${ch.uname}] 连续确认离线，进入 ${GRACE_MS/1000} 秒宽限期`);
     // 立即异步采下播快照（不等整点，复播则丢弃）
     collectEndSnapshot(ch, openRows[0].sessionId);
+    // 【2026-12-17】宽限期一到立即收尾，不再等下一次批量轮询（原来最多多等 1~2 分钟导致下播总结延迟）
+    setTimeout(() => {
+      try {
+        if (grace.get(uid) !== pending) return;   // 已复播或宽限被取消
+        const _open2 = db.prepare("SELECT session_id FROM live_session WHERE uid=? AND status='live'").get(uid);
+        if (!_open2) { grace.delete(uid); return; }
+        log(`[${ch.uname}] 宽限期结束，立即收尾`);
+        endOpenSession(ch, rs.lastLiveMs || Date.now(), '批量接口确认下播（宽限期到）');
+      } catch (e) {}
+    }, GRACE_MS + 500);
   }
   if (now - pending.since < GRACE_MS) return;
 
@@ -1296,8 +1307,8 @@ function reconcileRoomStatus(ch, isLive, now) {
 // 想彻底关掉：设 DUMP_UNKNOWN_CMDS=0。
 const DUMP_ON = process.env.DUMP_UNKNOWN_CMDS !== '0';
 // 【2026-12-11】白名单改成运行时读配置文件，改名单不用重启录制器。
-// 配置：config/dump-rooms.json  {"rooms":[10000001,...]}  或  {"all":true}
-let _dumpCfg = { rooms: new Set([]), all: false, mtime: 0 };
+// 配置：config/dump-rooms.json  {"rooms":[12345678,...]}  或  {"all":true}
+let _dumpCfg = { rooms: new Set(), all: false, mtime: 0 };
 function _loadDumpCfg() {
   const f = path.join(__dirname, '..', 'config', 'dump-rooms.json');
   try {
@@ -1403,9 +1414,9 @@ function endOpenSession(ch, endMs, reason) {
     } catch (e) { log(`[流水校正] ${row.session_id} 失败: ${e.message}`); }
     // 归档完成 → 立即重算当天的付费统计（pay_daily_stat）
     // 失败不影响录制，凌晨 2 点的 cron 会兜底
-    try { require('../pay-agg').aggSession(db, row.session_id); } catch (e) {}
+    try { require('../tools/数据修复/pay-agg.js').aggSession(db, row.session_id); } catch (e) {}
     // 同时给这场建 SC 索引（查询时就不用解压大块了）
-    try { require('../sc-index').indexOne(db, row.session_id); } catch (e) {}
+    try { require('../tools/数据修复/sc-index.js').indexOne(db, row.session_id); } catch (e) {}
     if (writeEndSnapshot(uid, row.session_id)) {
       log(`[${ch.uname}] 下播快照已写入 场次 ${row.session_id}`);
     }
@@ -1682,7 +1693,7 @@ async function snapshotLoop() {
         // 这条走的是 5 列版本，会留下 online_count=NULL；补成完整 8 列，
       // 同接用 WS 报的实时值（info.online 其实是人气值，不是同接）
       // 只给「在播」或「有进行中场次」的主播写快照
-      // 否则 全部监控频道 × 每分钟 = 11.4 万行/天，约 8.5MB/天，是原来的 4 倍
+      // 否则 79 个频道 × 每分钟 = 11.4 万行/天，约 8.5MB/天，是原来的 4 倍
       if (isLive || sessions.has(Number(ch.uid))) {
         // 去重：WS 心跳路径也在写快照，两边撞在一起会多出重复行（实测占 21.3%）
         const _lu = Number(ch.uid);
@@ -1697,7 +1708,7 @@ async function snapshotLoop() {
           (info && info.face) || ch.face || saved?.face_url || '',
           (info && (info.area_v2_name || info.area_name)) || saved?.area || '',
           ch.lastFans ?? saved?.fans_count ?? 0, (info && info.attention) ?? saved?.attention ?? 0,
-          ch.lastGuard ?? saved?.guard_total ?? 0, isLive ? 1 : 0, String(ch.group || '').trim());
+          ch.lastGuard ?? saved?.guard_total ?? 0, isLive ? 1 : 0);
       } catch (e) { log(`[快照] ${ch.uname} 写入失败: ${e.message}`); }
       // 接口漏掉这个 uid 时，isLive 是沿用值（可能一直是 true）
       // 为了能正常触发下播判定，额外把「缺失」当作一次弱离线信号
@@ -1737,6 +1748,89 @@ async function snapshotLoop() {
 
 // 粉丝/舰长采集并发（原来串行 + 1.5秒间隔，81 个要 2 分钟）
 const EXTRAS_CONCURRENCY = 6;
+
+// ===== 粉丝团重合度快照 =====
+// 每天 03:00 抓一次斗虫网全量（全天只 1 次外站请求）
+// 实测：79 主播 = 3,003 组，约 9 秒，响应 2 MB
+const OVERLAP_HOUR = 3;
+
+function msUntilOverlap() {
+  const now = new Date();
+  const next = new Date(now);
+  next.setHours(OVERLAP_HOUR, 0, 0, 0);
+  if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
+  return next.getTime() - now.getTime();
+}
+
+async function overlapLoop() {
+  const t0 = Date.now();
+
+  // ===== 失败才重试策略 =====
+  // 本地已能算出重合度，斗虫网只是兜底数据源。
+  // 所以：成功后 24 小时内不再请求；失败才每 30 分钟重试一次。
+  const today = new Date();
+  const dstr = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0') + '-' + String(today.getDate()).padStart(2,'0');
+  try {
+    const lastOk = st.getMeta.get('overlap_ext_ok_date');
+    if (lastOk && lastOk.v === dstr) {
+      log('[重合度] 今日已成功抓取过斗虫网，跳过（下次明天 ' + OVERLAP_HOUR + ':00）');
+      setTimeout(overlapLoop, msUntilOverlap());
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    const rooms = channels.map(c => Number(c.room_id)).filter(Boolean);
+    log(`[重合度] 开始抓取 ${rooms.length} 个主播的全量快照`);
+    const r = await overlapLib.fetchAllOverlap(rooms, { log });
+    const today = new Date();
+    const dstr = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0') + '-' + String(today.getDate()).padStart(2,'0');
+    let saved = 0;
+    db.exec('BEGIN');
+    try {
+      for (const p of r.pairs) {
+        const a = Number(p.a_room_id), b = Number(p.b_room_id);
+        if (!a || !b) continue;
+        st.insOverlapDaily.run(
+          a, b,
+          Number(p.a_total)||0, Number(p.b_total)||0,
+          Number(p.intersection)||0, Number(p.shared_guard)||0,
+          Number(p.a_in_b_percent)||0, Number(p.b_in_a_percent)||0,
+          JSON.stringify(p.a_levels||[]), JSON.stringify(p.b_levels||[]),
+          JSON.stringify(p.a_guard||[]), JSON.stringify(p.b_guard||[]),
+          dstr, Date.now()
+        );
+        saved++;
+      }
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    try {
+      st.setMeta.run('overlap_last_run', String(Date.now()));
+      st.setMeta.run('overlap_last_count', String(saved));
+      st.setMeta.run('overlap_ext_ok_date', dstr);   // 记录今天已成功
+      // 【bug 修复 2026-12-10】之前漏了写 computed_at，
+      // 页面上「数据计算于」一直停在 12-08，而抓取其实每天都成功。
+      st.setMeta.run('overlap_computed_at', String(Date.now()));
+      st.setMeta.run('overlap_computed_pairs', String(saved));
+    } catch (e) {}
+    log(`[重合度] ✅ 保存 ${saved} 组（${Math.round((Date.now()-t0)/1000)}s）`);
+    setTimeout(overlapLoop, msUntilOverlap());      // 成功 → 等明天
+  } catch (e) {
+    log('[重合度] ❌ 抓取失败: ' + e.message + '（30 分钟后重试）');
+    // 失败 → 30 分钟后重试；连续失败超过 6 次（3 小时）就放弃，等明天
+    let fails = 0;
+    try { const f = st.getMeta.get('overlap_ext_fail_count'); fails = f ? Number(f.v) || 0 : 0; } catch (er) {}
+    fails++;
+    try { st.setMeta.run('overlap_ext_fail_count', String(fails)); } catch (er) {}
+    if (fails >= 6) {
+      log('[重合度] 连续失败 ' + fails + ' 次，放弃今日重试，明天再来');
+      try { st.setMeta.run('overlap_ext_fail_count', '0'); } catch (er) {}
+      setTimeout(overlapLoop, msUntilOverlap());
+    } else {
+      setTimeout(overlapLoop, 120 * 60 * 1000);   // 30min→2h：粉丝重合度变化慢
+    }
+  }
+}
 
 // ===== 粉丝团成员抓取 =====
 // 每天凌晨 2:00 启动，逐个主播抓（每个约 1-3 分钟），全部抓完预计 2-3 小时
@@ -1869,7 +1963,7 @@ async function dailyFansSweep() {
     } catch (e) {
       fail++;
     }
-    await new Promise(r => setTimeout(r, 1200));   // 每个间隔 1.2 秒，全部约 1.6 分钟
+    await new Promise(r => setTimeout(r, 1200));   // 每个间隔 1.2 秒，79 个约 1.6 分钟
   }
   log(`[每日粉丝] 完成：成功 ${ok} / 失败 ${fail}，耗时 ${Math.round((Date.now()-t0)/60000)} 分钟`);
 }
@@ -1938,13 +2032,12 @@ async function dmAggOneDay(back) {
     const res = aggregateDay(db, st, d);
     log('[弹幕聚合] ✅ ' + d + '：' + res.sessions + ' 场 → ' + res.anchors + ' 个主播');
 
-    const { loadEvents } = require('./lib/sessiondetail');
-    const from = new Date(d + 'T00:00:00').getTime();
-    const to = from + 86400000;
-    const sessions = db.prepare("SELECT session_id, uid FROM live_session WHERE start_ms>=? AND start_ms<? AND session_id NOT LIKE 'off-%'").all(from, to);
-
     // Top20 发言人（v2：从 dm_blob / dm_hot 解码）
     try {
+      const { loadEvents } = require('./lib/sessiondetail');
+      const from = new Date(d + 'T00:00:00').getTime();
+      const to = from + 86400000;
+      const sessions = db.prepare("SELECT session_id, uid FROM live_session WHERE start_ms>=? AND start_ms<? AND session_id NOT LIKE 'off-%'").all(from, to);
       db.prepare('DELETE FROM dm_top_daily WHERE day=?').run(d);
       let cnt = 0;
       for (const s of sessions) {
@@ -1958,40 +2051,16 @@ async function dmAggOneDay(back) {
       log('[弹幕聚合] Top20 发言人：' + cnt + ' 条');
     } catch (e) { log('[弹幕聚合] Top20 失败: ' + e.message); }
 
-    // 付费数据（v2：从 dm_blob / dm_hot 解码，不依赖 danmaku 表）
+    // 付费数据（复用 tools/数据修复/pay-agg.js 的 v2 聚合）
     try {
-      const byAnchor = new Map();
-      for (const s of sessions) {
-        let evs;
-        try { evs = loadEvents(db, s.session_id); } catch (e) { continue; }
-        for (const e of evs) {
-          if (!e.uid || (e.type !== 2 && e.type !== 3 && e.type !== 4)) continue;
-          let a = byAnchor.get(s.uid);
-          if (!a) {
-            a = { giftSet: new Set(), guardSet: new Set(), scSet: new Set(), gangSet: new Set(), paySet: new Set(), gift_cnt: 0, guard_cnt: 0, sc_cnt: 0, gang_cnt: 0, guard_lv1: 0, guard_lv2: 0, guard_lv3: 0 };
-            byAnchor.set(s.uid, a);
-          }
-          a.paySet.add(e.uid);
-          if (e.type === 2) { a.giftSet.add(e.uid); a.gift_cnt++; }
-          else if (e.type === 3) {
-            a.guardSet.add(e.uid); a.guard_cnt++;
-            const lv = Number(e.guardLevel) || 0;
-            if (lv === 1) a.guard_lv1++;
-            else if (lv === 2) a.guard_lv2++;
-            else if (lv === 3) a.guard_lv3++;
-          } else if (e.type === 4) {
-            a.scSet.add(e.uid); a.sc_cnt++;
-            if ((Number(e.price) || 0) < 30) { a.gangSet.add(e.uid); a.gang_cnt++; }
-          }
-        }
+      const payAgg = require('../tools/数据修复/pay-agg.js');
+      const payRows = payAgg.aggOneDay(d);
+      for (const r of payRows) {
+        st.upsertPayDaily.run(d, r.uid, r.gift_users||0, r.gift_cnt||0, r.guard_users||0,
+          r.guard_lv1||0, r.guard_lv2||0, r.guard_lv3||0,
+          r.sc_users||0, r.sc_cnt||0, r.gang_users||0, r.gang_cnt||0, r.pay_users||0);
       }
-      let payCnt = 0;
-      for (const [uid, a] of byAnchor) {
-        st.upsertPayDaily.run(d, uid, a.giftSet.size, a.gift_cnt, a.guardSet.size, a.guard_lv1, a.guard_lv2, a.guard_lv3,
-          a.scSet.size, a.sc_cnt, a.gangSet.size, a.gang_cnt, a.paySet.size);
-        payCnt++;
-      }
-      log('[弹幕聚合] 付费数据：' + payCnt + ' 行');
+      log('[弹幕聚合] 付费数据：' + payRows.length + ' 行');
     } catch (e) { log('[弹幕聚合] 付费失败: ' + e.message); }
   } catch (e) {
     log('[弹幕聚合] ❌ ' + e.message);
@@ -2019,7 +2088,7 @@ async function fansMonitorLoop() {
           ok++;
         }
       } catch (e) {}
-      await new Promise(r => setTimeout(r, 1200));   // 1.2 秒/个，全部约 1.6 分钟
+      await new Promise(r => setTimeout(r, 1200));   // 1.2 秒/个，79 个约 1.6 分钟
     }
     const secs = Math.round((Date.now() - t0) / 1000);
     log(`[粉丝监控] 采集完成 ${ok}/${channels.length}，耗时 ${secs}s`);
@@ -2063,7 +2132,7 @@ function reloadChannels() {
         try {
           st.upsertChannel.run(uid, ch.uname || String(uid), ch.room_id, ch.face || '',
             info.area_name || '', ch.lastFans || 0, info.attention || 0, ch.lastGuard || 0,
-            info.live_status === 1 ? 1 : 0, String(ch.group || '').trim());
+            info.live_status === 1 ? 1 : 0);
         } catch {}
       }).catch(() => {});
     }
@@ -2194,7 +2263,7 @@ async function initChannel(ch, opts) {
       } catch (e) {}
     }
     st.upsertChannel.run(ch.uid, ch.uname || String(ch.uid), ch.room_id, ch.face || '',
-      '', ch.lastFans || 0, 0, ch.lastGuard || 0, 0, String(ch.group || '').trim());
+      '', ch.lastFans || 0, 0, ch.lastGuard || 0, 0);
     if (fresh) log(`  初始化 ${ch.uname} (${ch.uid}) 粉丝 ${ch.lastFans || '?'} 舰长 ${ch.lastGuard || '?'}`);
   } catch (e) {
     log(`  初始化失败 ${ch.uid}: ${e.message}`);
@@ -2304,7 +2373,7 @@ async function main() {
   }
 
   // 阶段 2b：先查在播状态，在播的优先连（关键优化）
-  // 全部监控频道全连要 ~60 秒，但在播的可能只有 10-20 个
+  // 79 个频道全连要 ~60 秒，但在播的可能只有 10-20 个
   // 先连在播的（10 秒内完成），离线的延后慢速连，避免启动漏弹幕
 
   // ===== 交接模式判定 =====
@@ -2496,6 +2565,7 @@ async function main() {
   }, 120000);   // 启动 2 分钟后执行，避开建连高峰
 
   // 重合度快照：每天 03:00（全天只消 1 次外站请求）
+  setTimeout(overlapLoop, msUntilOverlap());
   log(`[重合度] 下次抓取 ${Math.round(msUntilOverlap()/3600000)} 小时后（每天 ${OVERLAP_HOUR}:00）`);
 
   // 弹幕日级聚合：每天 00:20
@@ -2513,7 +2583,7 @@ async function main() {
   }, msUntilDailyFans());
   log(`[每日粉丝] 下次采集 ${Math.round(msUntilDailyFans()/3600000)} 小时后（每天 ${String(FANS_HOUR).padStart(2,"0")}:${FANS_MIN}）`);
 
-  // 粉丝团抓取：每天 02:00（2026-12-07 实测 1 秒/页全量主播约 36 分钟，零失败）
+  // 粉丝团抓取：每天 02:00（2026-12-07 实测 1 秒/页全量 79 主播约 36 分钟，零失败）
   setTimeout(fanmedalLoop, msUntilFanmedal());
   log(`[粉丝团] 下次抓取 ${Math.round(msUntilFanmedal()/3600000)} 小时后（每天 ${FANMEDAL_HOUR}:00）`);
   setTimeout(weeklyWalCheckpoint, msUntilWeekly());
@@ -2561,8 +2631,8 @@ async function main() {
             const ar = dbMod.archiveOnEnd(dbRow.session_id);
             // 对账收尾也要重算 + 建索引
             try {
-              require('../pay-agg').aggSession(db, dbRow.session_id);
-              require('../sc-index').indexOne(db, dbRow.session_id);
+              require('../tools/数据修复/pay-agg.js').aggSession(db, dbRow.session_id);
+              require('../tools/数据修复/sc-index.js').indexOne(db, dbRow.session_id);
             } catch (e3) {}
             ended++;
             log('[对账] 收尾 ' + ch.uname + ' 场次 ' + dbRow.session_id + (ar && ar.blocks ? (' 归档 ' + ar.blocks + ' 块') : ''));
@@ -2580,8 +2650,8 @@ async function main() {
       try {
         const sid = x.session_id || x.sessionId;
         if (sid) {
-          require('../pay-agg').aggSession(db, sid);
-          require('../sc-index').indexOne(db, sid);
+          require('../tools/数据修复/pay-agg.js').aggSession(db, sid);
+          require('../tools/数据修复/sc-index.js').indexOne(db, sid);
         }
       } catch (e4) {}
     }

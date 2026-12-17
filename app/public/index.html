@@ -235,13 +235,27 @@ tr.ev-join td,tr.ev-gift td,tr.ev-g1 td,tr.ev-g2 td,tr.ev-g3 td{color:inherit}
     user-select:none;display:none;font-family:var(--font,sans-serif)}
   .qx-btn:hover{background:rgba(128,128,128,.34)}
   .qx-btn.on{display:block}
-</style></head>
+</style><style id="home-pro-theme">
+body.light{--bg:#e7ebf0;--top:#eef1f5;--panel:#f1f4f8;--border:#cad3dd;--hover:#e0e7ef;--text:#18212b;--text2:#4c5a6b;--text3:#6b7888}
+.top{backdrop-filter:saturate(120%) blur(10px);box-shadow:0 6px 24px rgba(0,0,0,.06)}
+.logo{font-weight:700;letter-spacing:.02em;background:linear-gradient(90deg,var(--pink),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.nav{gap:5px}.nav a{border-radius:8px;padding:5px 11px;transition:background .15s,color .15s}.nav a:hover{background:var(--hover);color:var(--text)}.nav a.on{background:var(--hover);color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--pink)}
+.themebtn{border-radius:9px;transition:background .15s,color .15s,border-color .15s}
+.wrap{padding-top:16px}
+.card,.cards-fixed7>*{border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+button{transition:background .15s,border-color .15s,color .15s}
+@media(max-width:760px){body{padding:0 10px}.top{padding:10px 12px}.logo{font-size:17px}.top-row1{gap:8px}.nav{gap:4px}.nav a{padding:5px 9px;font-size:12px}.wrap{padding:10px 0 78px}.card,.cards-fixed7>*{border-radius:10px}}
+</style><style id="home-fix-20261218">
+#m-filterbtn,#m-sortbtn{background:linear-gradient(135deg,#3b82f6,#8b5cf6)!important;color:#fff!important;border-color:transparent!important;font-weight:600!important;box-shadow:0 2px 8px rgba(59,130,246,.35)!important}
+@media(max-width:760px){#nkQ,#usQ{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}#app input[type=text],#app input[type=search]{max-width:100%!important;box-sizing:border-box}#app .row{flex-wrap:wrap}#app .row>div{min-width:0!important;max-width:100%}}
+</style><style id="home-report-width">#rpCanvas{width:100%!important;max-width:1120px!important;height:auto!important;display:block;margin:0 auto}</style></head>
 <body>
 <style id="m-base-hide">#m-bottomnav,#m-sheet,#m-filterbar,#m-filter-sheet,#m-sort-sheet{display:none}</style>
 <div class="top">
   <div class="top-row1">
     <div class="logo">弹幕数据站</div>
     <button class="themebtn" id="themeBtn">🌙 深色</button>
+    <a id="fbBtn" class="themebtn" style="cursor:pointer;color:#e0a458;margin-left:6px">✉ 提意见</a>
   </div>
   <div class="nav" id="nav">
     <a data-v="overview" class="on">概览</a>
@@ -260,10 +274,32 @@ tr.ev-join td,tr.ev-gift td,tr.ev-g1 td,tr.ev-g2 td,tr.ev-g3 td{color:inherit}
     <a data-v="blindbox">盲盒盈亏</a>
       <a data-v="charts">报表</a>
     <a data-v="search">搜索</a>
-    <a href="/setup" style="color:#e0a458">⚙ 管理</a>
   </div>
 </div>
 <div class="wrap" id="app"></div>
+
+<div id="fbModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center">
+  <div style="background:var(--bg2,#181c23);border:1px solid #2a3038;border-radius:10px;padding:22px 24px;width:min(520px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.5)">
+    <div style="display:flex;align-items:center;margin-bottom:14px">
+      <b style="font-size:15px">提意见 / 报问题</b>
+      <span style="flex:1"></span>
+      <span id="fbClose" style="cursor:pointer;color:#8b95a5;font-size:20px;line-height:1">×</span>
+    </div>
+    <textarea id="fbText" maxlength="500" placeholder="说说哪里不好用、数据哪里不对、想要什么功能…（最多 500 字）"
+      style="width:100%;height:130px;box-sizing:border-box;background:#0f1216;border:1px solid #2a3038;border-radius:6px;color:#dfe4ea;padding:10px 12px;font-size:13px;font-family:inherit;resize:vertical;outline:none"></textarea>
+    <div style="margin-top:12px">
+      <div class="muted" style="font-size:12px;margin-bottom:5px">想让我们录制的主播 <span style="opacity:.6">（选填，多个用逗号隔开）</span></div>
+      <input id="fbWant" maxlength="120" placeholder="例如：某位 VUP 的名字 / B站房间号"
+        style="width:100%;box-sizing:border-box;background:#0f1216;border:1px solid #2a3038;border-radius:6px;color:#dfe4ea;padding:8px 12px;font-size:13px;font-family:inherit;outline:none">
+    </div>
+    <div style="display:flex;align-items:center;margin-top:10px">
+      <span id="fbCount" class="muted" style="font-size:12px">0 / 500</span>
+      <span style="flex:1"></span>
+      <button id="fbSend" style="background:#e0a458;color:#1a1d22;border:0;border-radius:6px;padding:8px 22px;font-size:13px;font-weight:600;cursor:pointer">提交</button>
+    </div>
+    <div id="fbMsg" style="margin-top:10px;font-size:12px"></div>
+  </div>
+</div>
 <script>
 const $=s=>document.querySelector(s);
 // 主题切换（localStorage 持久化，默认深色）
@@ -276,23 +312,26 @@ function toggleTheme(){
   localStorage.setItem('theme', isLight ? 'light' : 'dark');
   const b = document.getElementById('themeBtn');
   if (b) b.textContent = isLight ? '☀️ 亮色' : '🌙 深色';
-  // 主题影响 readableColor 的计算结果，必须重渲染当前视图
+  // 主题色由 CSS 变量即时切换，不重渲染整个页面；只有依赖 readableColor 重算的弹幕/回放视图才局部重绘
   try {
-    if (typeof cur !== 'undefined' && cur === 'replay' && window._rpSessionId) {
-      viewReplay(window._rpSessionId);
-    } else if (typeof cur !== 'undefined' && cur === 'danmaku' && window._dmSessionId) {
-      viewSession(window._dmSessionId, true);
-    } else if (typeof cur !== 'undefined' && cur === 'detail' && window._detailSessionId) {
-      viewSessionDetail(window._detailSessionId);
-    } else if (typeof render === 'function') {
-      render();
+    if (typeof cur !== 'undefined') {
+      if (cur === 'replay' && window._rpSessionId) viewReplay(window._rpSessionId);
+      else if (cur === 'danmaku' && window._dmSessionId) viewSession(window._dmSessionId, true);
+      else if (cur === 'detail' && window._detailSessionId) viewSessionDetail(window._detailSessionId);
     }
   } catch(e) {}
 }
+
 const fmt=n=>(Math.round(n||0)).toLocaleString('zh-CN');
 const money=n=>'¥'+(n||0).toFixed(2);
 const dur=m=>{m=m||0;if(m<60)return Math.round(m)+'m';const h=Math.floor(m/60);return h+'h'+Math.round(m%60)+'m'};
 // 直播间跳转按钮：独立的图标按钮，避免误点主播名
+// 外部数据标注：这些数据不是本站采集的，为避免和其他数据混淆，统一打标
+// 本站自采数据从 2026-12-02 开始，之前的都是搬运的第三方历史数据
+
+
+// 外部数据统一提示条
+
 
 function roomLink(roomId, name){
   if(!roomId) return esc(name||'');
@@ -862,7 +901,7 @@ async function renderOverview(app){
   const ovSel = await unionSelect('ovUnion', app.dataset.ovUnion);
 
   app.innerHTML=`<div class="row">${ovSel}
-    <span class="muted" style="font-size:12px">共 ${ch.length} 个主播 · 以下为本月数据（${s.month}）</span></div>
+    <span class="muted" style="font-size:12px">共 ${ch.length} 个主播 · 以下为本月数据（${s.month}）· <span style="font-size:12px;color:#FF4D6D;font-weight:600">👆 点主播名字看各场详情</span></span></div>
     <div class="cards">
       <div class="card"><div class="k">主播 / 在线</div><div class="v">${s.channels} <span class="muted" style="font-size:14px">/ ${ch.filter(c=>c.is_living).length}</span></div></div>
       <div class="card"><div class="k">本月收入</div><div class="v pink">${money(s.income)}</div></div>
@@ -935,7 +974,7 @@ async function renderLiveBoard(app){
 
   const lbSel = await unionSelect('lbUnion', app.dataset.lbUnion);
 
-  app.innerHTML = `<div class="row">${lbSel}</div>
+  app.innerHTML = `<div class="row">${lbSel}<span style="font-size:12px;color:#FF4D6D;font-weight:600">👆 点主播名字看各场详情</span></div>
   <div class="cards">
     <div class="card"><div class="k">在播频道</div><div class="v pink">${t.channels}</div></div>
     <div class="card"><div class="k">总同接</div><div class="v">${fmt(t.online)}</div></div>
@@ -1274,7 +1313,7 @@ async function openBoxSession(sid){
 // 用法：unionBar('daily', app)  返回 HTML
 // 变化时写 app.dataset['X'].union 并重绘
 
-// 分组选项（带数字）：示例分组 / 示例分组 / 其他
+// 分组选项（带数字）：VirtuaReal / PSPlive / 其他
 async function loadUnions(){
   if (window._unionsCache && Date.now() - window._unionsCache.t < 60000)
     return window._unionsCache.v;
@@ -1398,7 +1437,7 @@ function bindUnion(unionId, uidId, app, renderFn, unionKey, uidKey){
   if (u) u.onchange = () => { app.dataset[uidKey] = u.value; renderFn(app); };
 }
 
-// ---------- 主播总览榜 ----------
+// ---------- 主播总览榜（主播总览榜）----------
 // 录制不全的警告：只在 2026 年内显示（2027-01-01 起录制已完整）
 function recWarn(text){
   if (new Date() >= new Date(2027, 0, 1)) return '';
@@ -1420,8 +1459,13 @@ function updTag(){
   return '<span class="muted" style="font-size:11px;font-weight:400;margin-left:8px">更新于 ' + s + '</span>';
 }
 
-// 社团短名：示例分组 → VR，示例分组 → PSP
-function shortUnion(n){ return n || ''; }
+// 社团短名：VirtuaReal → VR，PSPlive → PSP
+function shortUnion(n){
+  if (!n) return '';
+  if (n === 'VirtuaReal') return 'VR';
+  if (n === 'PSPlive') return 'PSP';
+  return n;
+}
 
 function bsIcon(k){
   const by = window._bsSort || 'revenue';
@@ -1464,7 +1508,7 @@ async function renderBoard(app){
     const d = await api('/api/board?month='+app.dataset.month+'&union='+encodeURIComponent(app.dataset.union)+'&sort='+app.dataset.sort+'&dir='+app.dataset.dir);
     // [2026-12-14] 统一提示样式（原来是灰色小字，用户看不出改过）
     $('#binfo').innerHTML = '共 ' + d.total + ' 个主播 ' +
-      '';
+      '<span style="font-size:12px;color:#FF4D6D;font-weight:600">👆 点主播名字看各场详情</span>';
 
     // 汇总卡
     const sum = d.rows.reduce((a,r)=>{
@@ -1614,7 +1658,7 @@ async function viewChannelBoard(uid){
     <button onclick="goNav(window._cbFrom || 'board')">← 返回${_PAGE_LABEL[window._cbFrom] || '主播总览'}</button>
     <button onclick="goNav('blindbox')" style="background:#3a2a18;color:#e0a458">盲盒排行</button>
     <span class="muted">${esc(ch.uname || uid)} · ${m}</span>
-    
+    <span style="font-size:12px;color:#FF4D6D;font-weight:600">👆 点场次看详情</span>
   </div>
 
   <div class="panel"><h2>本月完整数据 <span class="muted" style="font-weight:400">（${m}）</span></h2>
@@ -1803,7 +1847,7 @@ async function viewChannelBoard(uid){
         bar('Top 1%', pc.top1pct, pc.top1pct_amt, '（' + pc.top1pct_n + '人）') +
         '<div class="muted" style="margin-top:10px;font-size:12px;line-height:1.7">' +
           '共 ' + fmt(pc.payers) + ' 位付费用户，统计流水 ' + money(pc.total) + '（' + pc.sessions + ' 场）<br>' +
-          '⚠️ 只统计真实直播场次，<b>下播期间流水未纳入</b><br>' +
+          '⚠️ 只统计真实直播场次，<b>下播期间流水未纳入</b><br>' + +
           '⏱ 每日凌晨批量计算一次，非实时' + (dt ? '（上次：' + dt + '）' : '') +
         '</div>' +
       '</div></div>';
@@ -1817,9 +1861,13 @@ async function viewChannelBoard(uid){
   </tr></thead><tbody>
   ${(d.rows||[]).length ? d.rows.map(function(r){
     var canOpen = !!r.session_id;
-    return '<tr' + (canOpen ? ' style="cursor:pointer" onclick="viewSessionDetail(\'' + r.session_id + '\')"' : ' style="opacity:.75"') + '>' +
+    return '<tr' + (canOpen ? ' style="cursor:pointer" onclick="viewSessionDetail(\'' + r.session_id + '\')"' : ' title="无该场次的弹幕明细" style="opacity:.75"') + '>' +
       '<td class="mono">' + tsFull(r.start_ms) +
-        '</td>' +
+        (r.src === 'ext'
+          ? (r.has_local_detail
+              ? ' <span title="查看场次详情" style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:#c99442;color:#fff;font-size:10px;font-weight:700;cursor:help;vertical-align:middle">!</span>'
+              : ' <span title="无该场次的弹幕/明细数据" style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:#c99442;color:#fff;font-size:10px;font-weight:700;cursor:help;vertical-align:middle">!</span>')
+          : '') + '</td>' +
       '<td class="mono">' + (r.end_ms ? tsFull(r.end_ms) : '<span class="tag t3">直播中</span>') + '</td>' +
       '<td>' + dur(r.duration_min) + '</td>' +
       '<td class="muted">' + esc((r.title || '—').slice(0, 26)) + '</td>' +
@@ -1832,7 +1880,7 @@ async function viewChannelBoard(uid){
   }).join('') : '<tr><td colspan="11" class="empty">本月无场次记录</td></tr>'}
   </tbody></table></div></div>
 
-  <div class="panel"><h2>按月汇总 <span class="muted" style="font-weight:400"></span></h2>
+  <div class="panel"><h2>按月汇总 </h2>
   <div class="scroll"><table><thead><tr>
     <th>月份</th><th class="num">场次</th><th class="num">时长</th><th class="num">弹幕</th>
     <th class="num">礼物</th><th class="num">舰长</th><th class="num">SC</th>
@@ -1864,7 +1912,7 @@ async function viewChannelBoard(uid){
 
 
 // ===== 报表页（Canvas 画成「报表长图」，白色主题，可导出 PNG）=====
-// 报表布局：顶条 + 标题区 + 汇总条 + 数据表
+// 报表出图设计：顶条 + 标题区 + 汇总条 + 数据表
 const RPT = {
   bg:'#f7f8fa', panel:'#ffffff', border:'#e8eaef',
   t1:'#1f2328', t2:'#5c6370', t3:'#8b95a5',
@@ -1906,12 +1954,11 @@ async function renderCharts(app){
   let unions = [];
   try { const u = await api('/api/board/unions'); unions = (u && u.rows) ? u.rows : (u || []); } catch(e) {}
   const uNames = (unions||[]).map(function(x){ return x.group_name || x.name || x; });
-  const uLabel = function(n){ return n === '__other__' ? '其他' : n; };
   let chans = [];
   try { const c = await api('/api/channels'); chans = (c && c.channels) ? c.channels : (c || []); } catch(e) {}
 
   const optU = (cur) => '<option value="">全部社团</option>' + uNames.map(function(x){
-    return '<option value="'+esc(x)+'"'+(String(x)===String(cur)?' selected':'')+'>'+esc(uLabel(x))+'</option>';
+    return '<option value="'+esc(x)+'"'+(String(x)===String(cur)?' selected':'')+'>'+esc(x)+'</option>';
   }).join('');
 
   // ---- 按类型决定第二行选项 ----
@@ -1963,7 +2010,7 @@ async function renderCharts(app){
       '</span></h2>' +
     '<div class="row" style="padding:0 18px 12px;gap:6px;flex-wrap:wrap;align-items:center">' + opts + '</div>' +
     '<div style="padding:0 18px 18px;overflow:auto;background:#22262e;border-radius:8px">' +
-      '<canvas id="rpCanvas" style="display:block;margin:0 auto;opacity:'+(st.anchor||st.type!=='summary'?1:0.35)+'"></canvas>' +
+      '<canvas id="rpCanvas" style="display:block;margin:0 auto;opacity:'+1+'"></canvas>' +
     '</div>' +
     '<div class="row" style="padding:0 18px 14px"><span id="rpInfo" class="muted" style="font-size:12px"></span></div>' +
   '</div>' +
@@ -2009,17 +2056,12 @@ async function renderCharts(app){
     Array.prototype.forEach.call(document.getElementById('rpAnchor').options, function(o){
       if (!o.value) return;
       const g = o.dataset.g || '';
-      const u = _rptState().union;
-      o.style.display = (!u || (u === '__other__' ? !g : g === u)) ? '' : 'none';
+      o.style.display = (!_rptState().union || g === _rptState().union) ? '' : 'none';
     });
     _rptState().anchor = ''; _rptSave();
     loadSessions();
   });
 
-  if (st.union) {
-    const selA = document.getElementById('rpAnchor');
-    if (selA) Array.prototype.forEach.call(selA.options, function(o){ if (!o.value) return; const g = o.dataset.g || ''; o.style.display = (st.union === '__other__' ? !g : g === st.union) ? '' : 'none'; });
-  }
   // 下播总结：默认主播未选 → 出图区留空
   if (st.type === 'live') { drawReport(); return; }
   if (st.type === 'summary' && st.anchor) { loadSessions(); return; }
@@ -2085,7 +2127,6 @@ async function drawReport(){
   const cv = document.getElementById('rpCanvas');
   const info = document.getElementById('rpInfo');
   if (!cv) return;
-  cv.style.opacity = 1;   // 首次从空状态切到有主播时，把初始的 0.35 透明度恢复为正常
   if (info) info.textContent = '生成中…';
   let d;
   try {
@@ -2171,7 +2212,7 @@ function paintReport(cv, d){
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const g = cv.getContext('2d');
   g.setTransform(SC, 0, 0, SC, 0, 0);
-  const F = (sz, bold) => (bold?'bold ':'') + sz + 'px ' + RPT_FONT;
+  const F = (sz, bold) => (bold?'bold ':'') + (sz <= 12 ? Math.round(sz * 1.2) : (sz <= 15 ? sz + 1 : sz)) + 'px ' + RPT_FONT;
 
   // 背景
   g.fillStyle = RPT.bg; g.fillRect(0, 0, W, H);
@@ -2184,7 +2225,7 @@ function paintReport(cv, d){
   // 标题区
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   g.font = F(12, true); g.fillStyle = RPT.pink;
-  g.fillText(d.range || '', M, 28);
+  g.fillText(String(d.range || '').replace(/\s*[·-]?\s*数据网\s*\+\s*本地录制/g, ''), M, 28);
   g.font = F(24, true); g.fillStyle = RPT.t1;
   g.fillText(d.title || '', M, 58);
   g.font = F(11, false); g.fillStyle = RPT.t3;
@@ -2255,12 +2296,36 @@ function paintReport(cv, d){
         g.textAlign = c.a === 'r' ? 'right' : 'left';
 
         // 【2026-12-11】主播名按社团配色（只对 uname 列生效）：
-        //   示例分组 → 前半段中文染绿(#2a9d8f)、后半段英文染粉(#e5487b)，仿 VR 标识
-        //   示例分组    → 整体蓝色(#2b9fd8)
+        //   VirtuaReal → 前半段中文染绿(#2a9d8f)、后半段英文染粉(#e5487b)，仿 VR 标识
+        //   PSPlive    → 整体蓝色(#2b9fd8)
         //   其他       → 原色
         if (c.k === 'uname') {
-          g.fillStyle = col;
-          g.fillText(String(v || ''), c.a === 'r' ? p.x + p.w : p.x, ry);
+          const grp = String(row.group_name || '');
+          const nm = String(v || '');
+          const px0 = c.a === 'r' ? p.x + p.w : p.x;
+          if (grp === 'PSPlive') {
+            g.fillStyle = '#2b9fd8';
+            g.fillText(nm, px0, ry);
+          } else if (grp === 'VirtuaReal') {
+            // 按字符切：连续中文 / 连续非中文
+            const runs = [];
+            let cur = '', curCJK = null;
+            for (const ch of nm) {
+              const isCJK = /[\u4e00-\u9fff]/.test(ch);
+              if (curCJK === null || isCJK === curCJK) { cur += ch; curCJK = isCJK; }
+              else { runs.push([cur, curCJK]); cur = ch; curCJK = isCJK; }
+            }
+            if (cur) runs.push([cur, curCJK]);
+            let cx2 = px0;
+            for (const [txt, isCJK] of runs) {
+              g.fillStyle = isCJK ? '#2a9d8f' : '#e5487b';   // 中文绿 / 英文粉
+              g.fillText(txt, cx2, ry);
+              cx2 += g.measureText(txt).width;
+            }
+          } else {
+            g.fillStyle = col;
+            g.fillText(nm, px0, ry);
+          }
         } else {
           g.fillStyle = col;
           g.fillText(v, c.a === 'r' ? p.x + p.w : p.x, ry);
@@ -2310,6 +2375,7 @@ function paintReport(cv, d){
 
   // 页脚
   g.font = F(10, false); g.fillStyle = '#a8b0bd'; g.textAlign = 'left';
+  g.fillText('生成于 ' + new Date().toLocaleString('zh-CN', { hour12: false }), M, H - 20);
 
   return { w: W, h: H };
 }
@@ -2318,7 +2384,7 @@ function paintReport(cv, d){
 // 从实时看板接口组装「当前开播」报表数据
 function buildLiveReport(lb, tr, union){
   let rows = (lb && (lb.living || lb.rows)) || [];
-  if (union) rows = rows.filter(function(r){ return union === '__other__' ? !(r.group_name || '') : (r.group_name || '') === union; });
+  if (union) rows = rows.filter(function(r){ return (r.group_name || '') === union; });
   const list = rows.map(function(r){
     return {
       start_str: r.start_ms ? fmtTs(r.start_ms) : '-',
@@ -2349,7 +2415,7 @@ function buildLiveReport(lb, tr, union){
 
 function paintLiveReport(cv, d){
   const SC = 2, M = 44, W = 1240, INNER = W - M*2;
-  const F = (sz, bold) => (bold?'bold ':'') + sz + 'px ' + RPT_FONT;
+  const F = (sz, bold) => (bold?'bold ':'') + (sz <= 12 ? Math.round(sz * 1.2) : (sz <= 15 ? sz + 1 : sz)) + 'px ' + RPT_FONT;
   const ROWH = 30, TRENDH = 190;
   const n = d.rows.length;
   // [2026-12-14] 趋势图高度要留够：TRENDH(190) + 轴标签空间(50)
@@ -2403,7 +2469,7 @@ function paintLiveReport(cv, d){
     const ry = y + i*ROWH + 6;
     g.font = F(11,false); g.fillStyle = RPT.t3; g.textAlign='left';
     g.fillText(r.start_str, colX[0], ry);
-    // [2026-12-14] 主播名后面带社团简称（用页面已有的 shortUnion：示例分组→VR / 示例分组→PSP）
+    // [2026-12-14] 主播名后面带社团简称（用页面已有的 shortUnion：VirtuaReal→VR / PSPlive→PSP）
     g.font = F(12,false); g.fillStyle = RPT.t1; g.textAlign='left';
     const _nm = String(r.uname || '').slice(0, 8);
     g.fillText(_nm, colX[1], ry);
@@ -2543,8 +2609,8 @@ function paintFullReportMobile(cv, d){
 }
 function paintFullReport(cv, d){
   const SC = 2, M = 44, W = 1240, INNER = W - M*2;
-  const F = (sz, bold) => (bold?'bold ':'') + sz + 'px ' + RPT_FONT;
-  const GAP = 62;                        // 区块之间的统一间距
+  const F = (sz, bold) => (bold?'bold ':'') + (sz <= 12 ? Math.round(sz * 1.2) : (sz <= 15 ? sz + 1 : sz)) + 'px ' + RPT_FONT;
+  const GAP = 48;                        // 区块之间的统一间距
 
   const nSp = Math.min(20, (d.top_speakers||[]).length);
   const nPay = Math.min(5, (d.top_payers||[]).length);
@@ -2560,9 +2626,12 @@ function paintFullReport(cv, d){
   // 【2026-12-11】流水曲线：四条累计线（总收入/礼物/舰长/SC），只对有本地录制的场次
   const revH = (d.rev_min && d.rev_min.n > 1) ? 176 : 0;
   // 每个榜单：标题(26) + 表头(24) + 行*28 + 下边距(20)
-  const listH = (n) => n ? 26 + 24 + n*28 + 20 : 0;
+  const listH = (n) => n ? 26 + 24 + n*30 + 20 : 0;
   const usH = nUs ? (26 + 24 + nUs*30 + 20) * 2 + 20 : 0;   // 弹幕构成 + 用户结构 两张表
-  const hotH = 110;
+  const hotText = '高能分钟：' + (((d.hot_min||[]).map(function(x){ return '第 ' + (x.i+1) + ' 分钟（' + x.n + ' 条）'; }).join('、')) || '-');
+  const evText = '事件类型：' + (((d.ev_types||[]).map(function(x){ return x.k + ' ' + x.n; }).join(' · ')) || '-');
+  const estL = (s) => Math.max(1, Math.ceil(String(s).length / 58));
+  const hotH = 26 + (estL(hotText) + estL(evText)) * 28 + 18;
 
   const H = 150 + cardH + GAP + revH + GAP + chartH + GAP + onlineH + GAP
           + listH(nSp) + GAP + listH(nPay) + GAP + listH(nSc) + GAP
@@ -2582,6 +2651,7 @@ function paintFullReport(cv, d){
   y += 26;
   g.font = F(11, false); g.fillStyle = RPT.t3;
   g.fillText(d.subtitle || '', M, y); y += 17;
+  g.fillText('数据来源：本地录制 · 生成于 ' + new Date().toLocaleString('zh-CN',{hour12:false}), M, y);
   y += 30;
 
   // 卡片
@@ -2657,7 +2727,7 @@ function paintFullReport(cv, d){
     g.beginPath(); g.moveTo(M, y); g.lineTo(W-M, y); g.stroke();
     y += 19;
     g.textBaseline='middle';
-    rows.forEach(function(r, i){ renderRow(r, i, colX); y += 28; });
+    rows.forEach(function(r, i){ renderRow(r, i, colX); y += 30; });
     y += 20;
   };
 
@@ -2944,12 +3014,19 @@ function paintFullReport(cv, d){
   // 9) 高能时刻
   y += 10;
   section('高能时刻与事件构成', '');
-  const hot = (d.hot_min||[]).map(x => '第 ' + (x.i+1) + ' 分钟（' + x.n + ' 条）').join('、');
-  g.font = F(12, false); g.fillStyle = RPT.t1; g.textAlign='left';
-  g.fillText('高能分钟：' + (hot || '-'), M, y + 4);
-  y += 26;
-  g.fillStyle = RPT.t2;
-  g.fillText('事件类型：' + (d.ev_types||[]).map(x => x.k + ' ' + x.n).join(' · '), M, y + 4);
+  const drawWrap = (text, sy, color, font) => {
+    g.font = font; g.fillStyle = color; g.textAlign = 'left';
+    let line = '', yy = sy;
+    for (const ch of String(text)) {
+      if (line && g.measureText(line + ch).width > INNER) { g.fillText(line, M, yy); yy += 26; line = ch; }
+      else line += ch;
+    }
+    if (line) { g.fillText(line, M, yy); yy += 26; }
+    return yy;
+  };
+  let yy2 = y + 4;
+  yy2 = drawWrap(hotText, yy2, RPT.t1, F(12, false));
+  yy2 = drawWrap(evText, yy2, RPT.t2, F(12, false));
 
   return { w: W, h: H };
 }
@@ -3155,7 +3232,7 @@ async function renderBroadcast(app){
   const bcSel = await unionSelect('bcUnion', app.dataset.bcUnion);
   // [2026-12-14] 社团一行、时间筛选一行（原来挤在一起）
   app.innerHTML = `<div class="row">${bcSel}${tfBar('broadcast', true)}</div>
-  <div class="row"><span class="muted" id="bcInfo">共 ${rows.length} 个主播</span></div>
+  <div class="row"><span class="muted" id="bcInfo">共 ${rows.length} 个主播</span><span style="font-size:12px;color:#FF4D6D;font-weight:600">👆 点主播名字看各场详情</span></div>
   <div id="bcOut"></div>`;
 
   const bcEl = document.getElementById('bcUnion');
@@ -3269,7 +3346,7 @@ async function renderDaily(app){
     <input id="dPickDay" type="date" value="${view==='day'?app.dataset.dDay:''}" max="${todayStr}" style="width:135px;font-size:12px" title="指定日期">
     <input id="dPickMon" type="month" value="${view==='month'?app.dataset.dMonth:''}" style="width:120px;font-size:12px" title="指定月份">
     <input id="dPickYr" type="number" min="2024" max="${now.getFullYear()}" placeholder="年份" value="${view==='year'?app.dataset.dYear:''}" style="width:85px;font-size:12px" title="指定年份">
-    <span class="muted" id="dInfo"></span>
+    <span class="muted" id="dInfo"></span><span style="font-size:12px;color:#FF4D6D;font-weight:600">👆 点主播名字看各场详情</span>
     <span class="muted" id="dRefresh" style="margin-left:auto;font-size:12px"></span>
   </div>
   <div id="dStrip"></div>
@@ -3573,7 +3650,7 @@ async function renderFans(app){
     ${paySel}
     ${tfBar('fans', true)}
   </div>
-  <div class="muted" style="font-size:12px;margin:6px 0 10px"><span id="fFresh" style="margin-left:8px"></span></div>
+  <span id="fFresh" style="display:none"></span>
   <div id="fOut"></div>`;
 
   $('#fUid').value = app.dataset.payUid;
@@ -3864,12 +3941,7 @@ function payLineChart(labels, series, opts) {
     xt += '<text x="' + fx(idx).toFixed(1) + '" y="' + (base + 19) + '" fill="#6b7686" font-size="11" text-anchor="middle">' +
       String(labels[idx] || '').slice(5) + '</text>';
   }
-  // 切点分隔线
   let cutLine = '';
-  if (preCount > 0 && preCount < n) {
-    const cxv = (fx(preCount - 1) + fx(preCount)) / 2;
-    cutLine = '<line x1="' + cxv.toFixed(1) + '" y1="' + PT + '" x2="' + cxv.toFixed(1) + '" y2="' + base + '" stroke="#c99442" stroke-dasharray="3,3" opacity="0.7"/>';
-  }
 
   // 图例
   const legend = '<div style="display:flex;gap:16px;flex-wrap:wrap;padding:0 0 8px 8px;font-size:12px;color:#6b7686">' +
@@ -4070,6 +4142,7 @@ async function renderPayAnalysis(app) {
   if (info) {
     const scope = st.uid ? '单主播' : (st.union ? st.union : '全站');
     info.textContent = scope + ' · 流水 ' + fRows.length + ' 天 · 付费 ' + pRows.length + ' 天';
+    
   }
 
   // 图1 流水
@@ -4134,12 +4207,25 @@ async function renderPayAnalysis(app) {
     { name: '2000+',    color: '#D91E36', data: scRows.map(function (r) { return r.lv2000; }) }
   ], { h: 320, preCount: scPre, minSeg: 15 });
 
-  const note = '';
+  const note = (payD.mode === 'stat')
+    ? '<div class="muted" style="font-size:11px;padding:6px 0 0 8px">按主播/社团查看时，数据来自逐日统计表；同一个人给多个主播付费会分别计入，所以「总付费人数」会略高于全站去重值。</div>'
+    : '<div class="muted" style="font-size:11px;padding:6px 0 0 8px">全站视角已按人去重：同一人当天既送礼又上舰，总数算 1 人，各分类各算 1 次。</div>';
 
   // [2026-12-14 二次改] 改成看【昨天】的归档情况。
   //   显示条件：昨天还有在播场次没归档，且当前还没到 8 点（后端给 dismissed 字段判断）。
   //   消失条件：昨天 100% 归档了，或已过 8 点（8 点那次强制聚合已跑过）。
   var archWarn = '';
+  try {
+    var ar = flowD.arch;
+    if (ar && !ar.dismissed && ar.living > 0) {
+      var pctAr = Math.round(ar.rate * 100);
+      archWarn = '<div style="margin:0 0 12px;padding:10px 14px;border-radius:8px;background:#2a2418;' +
+        'border:1px solid #5a4a28;color:#e0a458;font-size:13px;line-height:1.6">' +
+        '<b>' + (ar.day || '昨天') + ' 的数据还不完整</b>：共 ' + ar.total + ' 场直播，' + ar.ended + ' 场已归档、' + ar.living + ' 场还在播（' + pctAr + '%）。' +
+        '这些场次下播归档后数据才会补进来，8 点会强制聚合一次。' +
+        '</div>';
+    }
+  } catch (e) {}
 
   // [2026-12-14] 卡片区：总数 + 人数 + 七档明细（每档两行：条数 / 占比）
   var SC_LEVELS = [
@@ -4321,13 +4407,18 @@ async function renderFansMonitor(app){
 
   const fmSel = await unionSelect('fmUnion', app.dataset.fmUnion);
   app.innerHTML = '<div class="row">' + fmSel + tfBar('fansmonitor', true) + '</div>' +
+    '<div class="muted" style="font-size:12px;margin:2px 0 8px">时间筛选只作用于「粉丝数」。' +
+      '粉丝团成员明细没有历史快照，始终显示当前状态。</div>' +
     '<div class="cards">' +
       '<div class="card"><div class="k">监控主播</div><div class="v">' + rows.length + '</div></div>' +
       '<div class="card"><div class="k">总粉丝</div><div class="v pink">' + fmt(d.sum_fans) + '</div></div>' +
       '<div class="card"><div class="k">区间净增</div><div class="v">' + (d.sum_growth_24h >= 0 ? '+' : '') + fmt(d.sum_growth_24h) + '</div></div>' +
     '</div>' +
-    '<div class="row"><span class="muted" style="font-size:12px">最后采集：' + lastStr +
+    '<div class="row"><span class="muted" style="font-size:12px">粉丝数每 30 分钟采集 · 最后采集：' + lastStr +
 
+      (d.rows && d.rows[0] && d.rows[0].capped_24h && d.rows[0].capped_at
+        ? ' · <b style="color:#e0a458">粉丝数据从 ' + esc(String(d.rows[0].capped_at).slice(0,7)) + ' 开始记录，所选区间早于此时，增长按 ' + esc(d.rows[0].capped_at) + ' 起算</b>'
+        : '') +
     '</span></div>' +
 
     '<div class="panel"><h2>区间涨粉榜 <span class="muted" style="font-weight:400">（前 5）</span></h2>' +
@@ -4394,7 +4485,7 @@ async function renderRank(app){
 
   const rkSel = await unionSelect('rkUnion', app.dataset.rankUnion);
   app.innerHTML = '<div class="row">' + rkSel + tfBar("rank", true) + '</div>' +
-  '<div class="row"><span class="muted">共 ' + list.length + ' 个主播 · 点击表头排序</span>' + '</div>' +
+  '<div class="row"><span class="muted">共 ' + list.length + ' 个主播 · 点击表头排序</span>' + '<span style="font-size:12px;color:#FF4D6D;font-weight:600">👆 点主播名字看各场详情</span></div>' +
   '<div class="panel"><h2>排行榜 <span class="muted" style="font-weight:400">（' + tfLabel("rank") + '）</span>' + updTag() + '</h2>' +
   '<div class="scroll"><table><thead><tr>' +
     // 【2026-12-13】# 列收窄、主播列限制宽度，避免盲盒两列被挤得换行
@@ -4964,8 +5055,8 @@ async function renderRedPacket(app){
             const _ts = Number(r.ts_send) || 0;
             const _el = _ts ? (Date.now() - _ts) / 60000 : 999;
             awTxt = _hasW
-              ? '<span class="muted">—</span>'
-              : (_el > 11 ? '<span class="muted">—</span>'
+              ? '<span style="color:#d94a7a;font-size:11px">清单缺失</span>'
+              : (_el > 11 ? '<span style="color:#d94a7a;font-size:11px">数据缺失</span>'
                           : '<span class="muted">待开奖</span>');
           }
         }
@@ -4993,7 +5084,7 @@ async function renderRedPacket(app){
           const _t = Number(r.ts_send) || 0;
           const elapsedMin = _t ? (Date.now() - _t) / 60000 : 999;
           if (hasW) return '<td class="num">'+(r.total_num||0)+'</td>';
-          if (elapsedMin > 11) return '<td class="num"><span class="muted">—</span></td>';
+          if (elapsedMin > 11) return '<td class="num"><span style="color:#d94a7a;font-size:11px">数据缺失</span></td>';
           return '<td class="num"><span class="muted">待开奖</span></td>';
         })() +
         '<td class="muted" style="word-break:break-all">'+awTxt+'</td>' +
@@ -5023,7 +5114,7 @@ async function renderRedPacket(app){
      <div class="card"><div class="k">总电池</div><div class="v" style="color:#e0af68">${window._rpShow?fmt(data.amount):'—'}</div></div>
      <div class="card"><div class="k">折合人民币</div><div class="v pink">${window._rpShow?'￥'+(Number(data.amount||0)/10).toFixed(2):'—'}</div></div>
    </div>
-   <div class="panel"><h2>红包记录 <span class="tag" style="background:#3a3218;color:#e0a458;border:1px solid #e0a458">测试中</span></h2>
+   <div class="panel"><h2>红包记录</h2>
      <div class="scroll" style="max-height:none"><table>
        <!-- 【2026-12-13】列宽重排：内容列原来 width:auto 吃掉全部剩余空间，
            最长内容只有 28 字符（5000/10000 档），空出一大截；
@@ -5128,7 +5219,7 @@ async function renderScHistory(app){
     if (uid) data = await (await fetch('/api/sc/history?uid='+uid+'&layout=1&limit='+_scLimit+'&offset='+((_scPage-1)*_scLimit)+'&'+tfq.slice(1))).json();
   } catch(e) {}
 
-  // 按实际分组生成主播下拉（不再写死社团名单）
+  // 按实际分组生成主播下拉（动态读取 channel.group_name）
   let opts = '<option value="">— 请选择主播 —</option>';
   {
     const grpMap = new Map();
@@ -5139,6 +5230,7 @@ async function renderScHistory(app){
           esc(c.uname||String(c.uid))+'</option>').join('') + '</optgroup>';
     }
   }
+
   // [2026-12-14] 社团筛选下拉
   const scUnionOpts = (function () {
     var cur = window._scUnion || '';
@@ -5227,7 +5319,7 @@ async function renderScHistory(app){
 
   tfBind('schistory', () => renderScHistory(app));
 
-  }
+}
 
 
 // ---------- 粉丝重合度 ----------
@@ -5844,18 +5936,17 @@ async function renderNickSearch(app) {
     } catch (e) {}
   };
   function renderNkRecent(){
-    var box = document.getElementById('nkRecent'); if (!box) return;
-    var arr = []; try { arr = JSON.parse(localStorage.getItem('dmRecentGift') || '[]'); } catch (e) {}
-    var lim = (window.matchMedia && window.matchMedia('(max-width:760px)').matches) ? 5 : 10;
-    arr = arr.slice(0, lim);
-    box.innerHTML = '';
-    if (!arr.length) return;
-    var lb = document.createElement('span'); lb.className = 'muted'; lb.style.cssText = 'font-size:12px;align-self:center'; lb.textContent = '最近搜索：'; box.appendChild(lb);
+    var box=document.getElementById('nkRecent'); if(!box) return;
+    var arr=[]; try{ arr=JSON.parse(localStorage.getItem('dmRecentGift')||'[]'); }catch(e){}
+    var lim=(window.matchMedia&&window.matchMedia('(max-width:760px)').matches)?5:10;
+    arr=arr.slice(0,lim); box.innerHTML=''; if(!arr.length) return;
+    var lb=document.createElement('span'); lb.className='muted'; lb.style.cssText='font-size:12px;align-self:center'; lb.textContent='最近搜索：'; box.appendChild(lb);
     arr.forEach(function(it){
-      var b = document.createElement('button'); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:3px 10px;border-radius:999px';
-      b.textContent = (it.m === 'uid' ? 'UID ' : '') + it.q;
-      b.onclick = function(){ window._nkMode = it.m || 'nick'; window._nkKw = it.q; render(); };
-      box.appendChild(b);
+      var b=document.createElement('button'); b.type='button'; b.style.cssText='display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px'; b.textContent=(it.m==='uid'?'UID ':'')+it.q;
+      b.onclick=function(){ window._nkMode=it.m||'nick'; window._nkKw=it.q; render(); };
+      var x=document.createElement('span'); x.textContent='×'; x.title='删除最近搜索'; x.style.cssText='opacity:.55;font-size:13px;line-height:1;font-weight:600;padding:0 1px';
+      x.onclick=function(ev){ ev.stopPropagation(); try{ var ar=JSON.parse(localStorage.getItem('dmRecentGift')||'[]'); ar=ar.filter(function(y){ return !(y && y.q===it.q && (y.m||'nick')===(it.m||'nick')); }); localStorage.setItem('dmRecentGift',JSON.stringify(ar)); }catch(e){} renderNkRecent(); };
+      b.appendChild(x); box.appendChild(b);
     });
   }
   renderNkRecent();
@@ -5915,17 +6006,17 @@ async function renderUserSearch(app){
     } catch (e) {}
   };
   function renderRecent(){
-    var box = document.getElementById('usRecent'); if (!box) return;
-    var arr = []; try { arr = JSON.parse(localStorage.getItem('dmRecentUids') || '[]'); } catch (e) {}
-    var _lim = (window.matchMedia && window.matchMedia('(max-width:760px)').matches) ? 5 : 10;
-    arr = arr.slice(0, _lim);
-    box.innerHTML = '';
-    if (!arr.length) return;
-    var lb = document.createElement('span'); lb.className = 'muted'; lb.style.cssText = 'font-size:12px;align-self:center'; lb.textContent = '最近搜索：'; box.appendChild(lb);
+    var box=document.getElementById('usRecent'); if(!box) return;
+    var arr=[]; try{ arr=JSON.parse(localStorage.getItem('dmRecentUids')||'[]'); }catch(e){}
+    var lim=(window.matchMedia&&window.matchMedia('(max-width:760px)').matches)?5:10;
+    arr=arr.slice(0,lim); box.innerHTML=''; if(!arr.length) return;
+    var lb=document.createElement('span'); lb.className='muted'; lb.style.cssText='font-size:12px;align-self:center'; lb.textContent='最近搜索：'; box.appendChild(lb);
     arr.forEach(function(u){
-      var b = document.createElement('button'); b.type = 'button'; b.textContent = u; b.style.cssText = 'font-size:12px;padding:3px 10px;border-radius:999px';
-      b.onclick = function(){ var q = document.getElementById('usQ'); if (q) q.value = u; var st = window._srState || (window._srState = {}); st.uid = String(u); st.page = 1; usQuery(); };
-      box.appendChild(b);
+      var b=document.createElement('button'); b.type='button'; b.textContent=u; b.style.cssText='display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px';
+      b.onclick=function(){ var q=document.getElementById('usQ'); if(q) q.value=u; var st=window._srState||(window._srState={}); st.uid=String(u); st.page=1; usQuery(); };
+      var x=document.createElement('span'); x.textContent='×'; x.title='删除最近搜索'; x.style.cssText='opacity:.55;font-size:13px;line-height:1;font-weight:600;padding:0 1px';
+      x.onclick=function(ev){ ev.stopPropagation(); try{ var ar=JSON.parse(localStorage.getItem('dmRecentUids')||'[]'); ar=ar.filter(function(y){ return String(y)!==String(u); }); localStorage.setItem('dmRecentUids',JSON.stringify(ar)); }catch(e){} renderRecent(); };
+      b.appendChild(x); box.appendChild(b);
     });
   }
   renderRecent();
@@ -6128,7 +6219,7 @@ window.viewSessionDetail = async function(id){
   // 导致搜索 uid 丢失、返回键退回月度直播。现在把来源写进 hash。
   //
   // 【2026-12-13 改】replaceState → pushState，让「按浏览器返回键」能从详情回到列表。
-  //   返回键历史栈策略：
+  //   策略（方案 C，见 docs/返回键行为说明.md）：
   //     · 列表 → 详情      = 下钻一层  → push  （浏览器返回键可退回列表）
   //     · 详情 → 详情      = 同级切换  → replace（不积累，否则连看几场要按好几次）
   //     · 详情 → 回放/SC/弹幕流 = 子页  → replace（返回应该回详情，不是回列表）
@@ -6227,7 +6318,6 @@ window.viewSessionDetail = async function(id){
   if(!d){
     app.innerHTML='<div class="panel">'+
       '<h2 style="display:flex;align-items:center;gap:10px"><a style="cursor:pointer;color:#7aa2f7" onclick="window.backFromDetail()">← 返回'+_backLabel()+'</a>场次详情</h2>'+
-      
       '<div class="empty">该场次没有本地明细数据</div></div>';
     return;
   }
@@ -6356,12 +6446,13 @@ window.viewSessionDetail = async function(id){
   }
 
   app.innerHTML=`
-  <div class="row"><button onclick="window.backFromDetail()">← 返回${_backLabel()}</button>
+ <div class="row"><button onclick="window.backFromDetail()">← 返回${_backLabel()}</button>
     <button onclick="viewScReplay('${id}', 'detail')" style="background:#3a2a18;color:#e0a458">SC 回放</button>
     ${(!s.end_ms || s.end_ms > Date.now()) ?
       `<button onclick="viewSession('${id}')" style="background:#1f3a26;color:#6ec97a">弹幕流</button>` :
       `<button onclick="viewReplay('${id}')">弹幕回放</button>`}</div>
 
+  
   ${d._noEvents ? `<div class="panel" style="border-left:3px solid #e0a458;background:rgba(224,164,88,.08)">
     <div style="padding:12px 18px;font-size:13px;color:#e0a458">本场可能没有录制到弹幕事件。</div>
   </div>` : ''}
@@ -6575,7 +6666,130 @@ window.viewSessionDetail = async function(id){
 
 // ---------- 弹幕回放（可滚动查看，不是播放）----------
 // 弹幕回放类型筛选（独立状态，默认全选）
-function _initAll(){}
+// ===== 更新日志 =====  [2026-12-14]
+// 原则：只写「新增了什么功能」，不写改进、修复、内部机制
+var UL_DATA = [
+  { d: '2026-12-14', t: [
+    '新增「付费分析」页：流水、舰长数、付费人数、SC 条数四张图',
+    '新增「粉丝&重合」页：粉丝监控与粉丝重合度合并',
+    '新增「弹幕搜索」页：输入 UID 查看该用户发过的弹幕、礼物、SC',
+    '新增「SC/盲盒/红包搜索」页：按昵称或 UID 查付费记录',
+    '搜索结果可点开查看每条记录详情'
+  ]},
+  { d: '2026-12-13', t: [
+    '无新增功能'
+  ]},
+  { d: '2026-12-12', t: [
+    '新增盲盒盈亏页：每日趋势与主播排行'
+  ]},
+  { d: '2026-12-11', t: [
+    '新增红包记录页'
+  ]},
+  { d: '2026-12-10', t: [
+    '网站架构升级，数据存储重做'
+  ]},
+  { d: '2026-12-09 及更早', t: [
+    '网站上线：主播列表、实时看板、主播日报',
+    '弹幕流：类型筛选、关键词搜索、时间跳转',
+    '排行榜：按收入、粉丝、场次、弹幕排序',
+    '粉丝重合度分析',
+    '报表页：自定义时间段汇总'
+  ]}
+];
+
+function _ulInit(){
+  var modal = document.getElementById('ulModal');
+  var close = document.getElementById('ulClose');
+  var body = document.getElementById('ulBody');
+  if (!modal || !body) return;
+  // [2026-12-14] 按钮在页脚里，由 footer 脚本动态创建 —— 用事件委托，避免找不到按钮
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.id === 'ulBtn') { modal.style.display = 'flex'; }
+  });
+
+  body.innerHTML = UL_DATA.map(function (day) {
+    return '<div style="margin-bottom:18px">' +
+      '<div style="font-size:13px;font-weight:600;color:#5EC8F0;margin-bottom:6px">' + day.d + '</div>' +
+      '<ul style="margin:0;padding-left:18px;color:#c8cede">' +
+      day.t.map(function (x) { return '<li style="margin-bottom:3px">' + x + '</li>'; }).join('') +
+      '</ul></div>';
+  }).join('');
+
+  function show(){ modal.style.display = 'flex'; }
+  function hide(){ modal.style.display = 'none'; }
+  close.onclick = hide;
+  modal.onclick = function (e) { if (e.target === modal) hide(); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.style.display === 'flex') hide(); });
+}
+
+// ===== 意见反馈 =====
+function _fbInit(){
+  var modal = document.getElementById('fbModal');
+  var btn = document.getElementById('fbBtn');
+  var close = document.getElementById('fbClose');
+  var ta = document.getElementById('fbText');
+  var cnt = document.getElementById('fbCount');
+  var send = document.getElementById('fbSend');
+  var msg = document.getElementById('fbMsg');
+  var want = document.getElementById('fbWant');
+  var lastSend = 0;
+  if (!modal || !btn) return;
+
+  function show(){ modal.style.display = 'flex'; ta.focus(); }
+  function hide(){ modal.style.display = 'none'; }
+  btn.onclick = show;
+  close.onclick = hide;
+  modal.onclick = function(e){ if (e.target === modal) hide(); };
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') hide(); });
+
+  ta.oninput = function(){
+    var n = ta.value.length;
+    cnt.textContent = n + ' / 500';
+    cnt.style.color = n > 450 ? '#f1528f' : '';
+  };
+
+  send.onclick = function(){
+    var txt = (ta.value || '').trim();
+    var wantTxt = ((want && want.value) || '').trim().slice(0, 120);
+    // 至少要填一样：意见 或 想录制的主播
+    if (!txt && !wantTxt) {
+      msg.innerHTML = '<span style="color:#f1528f">请写点意见，或填一个想录制的主播</span>';
+      return;
+    }
+    if (txt.length > 500) { msg.innerHTML = '<span style="color:#f1528f">超过 500 字了</span>'; return; }
+    // 前端 30 秒防连发
+    var now = Date.now();
+    if (now - lastSend < 30000) {
+      msg.innerHTML = '<span style="color:#e0a458">提交太频繁，请等 ' + Math.ceil((30000-(now-lastSend))/1000) + ' 秒</span>';
+      return;
+    }
+    send.disabled = true;
+    send.textContent = '提交中…';
+    msg.innerHTML = '';
+    fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: txt, want: wantTxt, page: (location.hash || '#overview') })
+    }).then(function(r){ return r.json(); }).then(function(d){
+      send.disabled = false;
+      send.textContent = '提交';
+      if (d.ok) {
+        lastSend = Date.now();
+        msg.innerHTML = '<span style="color:#5fb87a">已收到，感谢！（本月第 ' + d.count + ' / ' + d.max + ' 条）</span>';
+        ta.value = ''; if (want) want.value = ''; cnt.textContent = '0 / 500';
+        setTimeout(hide, 1600);
+      } else {
+        msg.innerHTML = '<span style="color:#f1528f">' + (d.error || '提交失败') + '</span>';
+      }
+    }).catch(function(){
+      send.disabled = false; send.textContent = '提交';
+      msg.innerHTML = '<span style="color:#f1528f">网络错误，稍后再试</span>';
+    });
+  };
+}
+
+function _initAll(){ _fbInit(); _ulInit(); }
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', _initAll);
 } else {
@@ -7128,8 +7342,9 @@ setInterval(()=>{
 },10000);
 document.addEventListener('click',()=>{if(window._elapsedTimer){clearInterval(window._elapsedTimer);window._elapsedTimer=null;}},true);
 
-
-
+// ===== 折叠式页脚（向上弹出的浮层）=====
+// 设计：页面上只留一行说明 + 按钮；点开后从底部向上浮出面板，
+// 不改变页面高度、不产生滚动条，避免「往下滑很别扭」
   // 【2026-12-10】给所有搜索/筛选输入框自动加「×」清除按钮。
   // 页面频繁重渲染 innerHTML，用 MutationObserver 自动挂载新出现的输入框。
   (function(){
@@ -7372,6 +7587,10 @@ document.addEventListener('click', function(ev){
           if (flat.indexOf(KEY[kj]) >= 0) { if (kj < bestScore) { bestScore = kj; keyIdx = ki; } break; }
         }
       }
+      // 若表头有排序箭头（↑/↓），手机折叠时优先展示当前排序列
+      var _activeSortIdx = -1;
+      for (var _ai = 0; _ai < ths.length; _ai++) { if (/[↑↓]/.test(ths[_ai].textContent || '')) { _activeSortIdx = _ai; break; } }
+      if (_activeSortIdx >= 0 && _activeSortIdx !== nameIdx) { keyIdx = _activeSortIdx; bestScore = -1; }
       tb.classList.add("m-cards");
       tb.querySelectorAll("tbody tr").forEach(function(tr){
         if (tr.dataset.mEnh) return;

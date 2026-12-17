@@ -2,17 +2,6 @@
 const http = require('http');
 // 监控名单（channel 表可能缺新加的主播，用它兜底拿 room_id）
 let CONFIG_CACHE = {};
-let OPEN_CFG = {};
-function loadOpenCfg() {
-  try { OPEN_CFG = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8')); } catch (e) { OPEN_CFG = {}; }
-  return OPEN_CFG;
-}
-function _groupOrderSql() {
-  const arr = Array.isArray(OPEN_CFG.groupOrder) ? OPEN_CFG.groupOrder : [];
-  let s = '';
-  for (let i = 0; i < arr.length; i++) s += "WHEN '" + String(arr[i]).replace(/'/g, "''") + "' THEN " + i + "\n        ";
-  return s;
-}
 function loadConfigMap() {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
@@ -22,14 +11,13 @@ function loadConfigMap() {
   } catch (e) {}
 }
 const fs = require('fs');
+let OPEN_CFG = {};
+function loadOpenCfg() { try { OPEN_CFG = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8')); } catch (e) { OPEN_CFG = {}; } return OPEN_CFG; }
 const { overviewActive } = require('./lib/active');
 const path = require('path');
 const { URL } = require('url');
 const { db, st } = require('./lib/db');
 loadConfigMap();   // 必须在 fs/path 之后
-loadOpenCfg();
-// config.json 里的分组同步进 channel 表（网站页面读的是 channel.group_name）
-_syncConfigChannelsToDb();
 
 // 粉丝重合度缓存表
 db.exec(`
@@ -44,11 +32,7 @@ CREATE TABLE IF NOT EXISTS fans_overlap (
 )`);
 
 
-// 端口/监听地址优先级：环境变量 PORT/HOST > app/config.json 的 port/host > 8788 / 127.0.0.1（只绑本机）
-let _bootCfg = {};
-try { _bootCfg = JSON.parse(fs.readFileSync(process.env.CONFIG || path.join(__dirname, 'config.json'), 'utf8').replace(/^\uFEFF/, '')); } catch (e) {}
-const PORT = Number(process.env.PORT) || Number(_bootCfg.port) || 8788;
-const HOST = String(process.env.HOST || _bootCfg.host || '127.0.0.1').trim();
+const PORT = process.env.PORT || 8788;
 const PUBLIC = path.join(__dirname, 'public');
 
 // ===== 访问控制配置 =====
@@ -141,7 +125,7 @@ function adminIpAllowed(req) {
 }
 function adminAuthed(req) {
   try { if (ADMIN_SESSIONS.has((req.headers.cookie || '').match(/admin_sess=([a-f0-9]+)/)?.[1] || '')) ADMIN_SEEN_IPS.add(_reqIp(req)); } catch (e) {}
-  // 仅凭口令会话保护（不再要求 IP 白名单 —— 出口 IP 会变；ADMIN_IPS 只用于访客统计）
+  // 已取消 IP 白名单限制（出口 IP 会变）：仅凭 admin.key 会话 cookie 保护
   const cookie = req.headers.cookie || '';
   for (const c of cookie.split(';')) {
     const kv = c.trim();
@@ -152,453 +136,12 @@ function adminAuthed(req) {
   }
   return false;
 }
-// 本机直连（回环地址且没有经过反向代理）——本地版管理页/管理后台免登录
+
 function _isLocalDirect(req) {
   const ip = (req.socket.remoteAddress || '').replace('::ffff:', '');
   const proxied = !!(req.headers['x-forwarded-for'] || req.headers['x-real-ip']);
   return /^(127\.|::1$)/.test(ip) && !proxied;
 }
-
-function adminPage() {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>管理后台</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-body{background:#0f1115;color:#dfe4ea;font-family:system-ui,-apple-system,sans-serif;margin:0;padding:24px}
-h1{font-size:18px;margin:0 0 4px}
-h2{font-size:14px;color:#8b95a5;font-weight:600;margin:26px 0 10px;border-bottom:1px solid #1e232c;padding-bottom:6px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:8px}
-.m-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid #222833;padding-bottom:0}
-.m-tabs a{padding:8px 16px;border-radius:8px 8px 0 0;cursor:pointer;font-size:13px;color:#8b94a3;border:1px solid transparent;border-bottom:none;user-select:none}
-.m-tabs a:hover{color:#dfe4ea;background:#1a1f26}
-.m-tabs a.on{color:#fff;background:#1a1f26;border-color:#222833;position:relative;top:1px}
-.m-panel{margin-top:4px}
-.card{background:#161a20;border:1px solid #222833;border-radius:8px;padding:12px 14px}
-.card .k{font-size:11px;color:#7c8aa0;margin-bottom:4px}
-.card .v{font-size:20px;font-weight:600}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th{text-align:left;color:#7c8aa0;font-weight:500;padding:6px 8px;border-bottom:1px solid #1e232c;font-size:11px}
-td{padding:6px 8px;border-bottom:1px solid #15191f}
-td.num{text-align:right;font-variant-numeric:tabular-nums}
-th.num{text-align:right}
-.muted{color:#5a6472}
-a{color:#6aa9ff;text-decoration:none}
-.logout{position:fixed;top:20px;right:24px;font-size:12px;color:#8b95a5;cursor:pointer}
-</style></head><body>
-<div class="logout" onclick="fetch('/admin/logout',{method:'POST'}).then(()=>location.href='/admin')">退出</div>
-<h1>管理后台</h1>
-<div class="muted" style="font-size:12px">仅自己可见 · 数据实时读取日志与反馈文件</div>
-<div id="app"><div class="muted" style="margin-top:40px">加载中…</div></div>
-<script>
-function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-// 【2026-12-12】展开/收起重启历史（不用内联 onclick，避免多层引号转义出错）
-window.toggleHist = function(el){
-  // 【2026-12-12】用 nextElementSibling：nextSibling 可能拿到空白文本节点，导致展开后收不回去
-  var tr = el.parentNode.nextElementSibling;
-  if(!tr) return;
-  var open = tr.style.display !== 'none';
-  tr.style.display = open ? 'none' : '';
-  el.textContent = open ? '展开▼' : '收起▲';
-};
-window.vPage = function(p){ window._vPage = p; load(); };
-function _fmtLocalTime(s){ if(!s) return '-'; var t=new Date(s); if(isNaN(t.getTime())) return String(s); var p=function(n){return String(n).padStart(2,'0');}; return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())+' '+p(t.getHours())+':'+p(t.getMinutes())+':'+p(t.getSeconds()); }
-window._fmtLocalTime = _fmtLocalTime;
-async function load(){
-  var v=await (await fetch('/admin/api/visitors?days=7')).json();
-  var f=await (await fetch('/admin/api/feedback')).json();
-  var vd=await (await fetch('/admin/api/visitor-detail?days=' + (window._vdDays || 1))).json();
-  var h='';
-  // ===== 【2026-12-11】积压体检：cron 任务是否落后 =====
-  try{
-    var bl=await (await fetch('/admin/api/backlog')).json();
-    if(bl.items && bl.items.length){
-      var bad=bl.items.filter(function(x){return x.level==='bad';});
-      var warn=bl.items.filter(function(x){return x.level==='warn';});
-      if(bad.length || warn.length){
-        var bg = bad.length ? '#3a1420' : '#3a3218';
-        var bd = bad.length ? '#f1528f' : '#e0a458';
-        h+='<div style="background:'+bg+';border:2px solid '+bd+';border-radius:10px;padding:14px 18px;margin-bottom:16px">';
-        h+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">';
-        h+='<span style="font-size:20px">'+(bad.length?'🔴':'🟡')+'</span>';
-        h+='<b style="color:'+bd+';font-size:15px">'+(bad.length?'后台任务积压':'后台任务轻微滞后')+'</b>';
-        h+='</div>';
-        bl.items.forEach(function(x){
-          if(x.level==='ok') return;
-          var c = x.level==='bad' ? '#f1528f' : '#e0a458';
-          h+='<div style="font-size:13px;color:#e6e8eb;padding:4px 0"><b style="color:'+c+'">'+esc(x.name)+'</b>：'+x.value+'　<span style="color:#8b95a5;font-size:12px">'+esc(x.hint)+'</span></div>';
-        });
-        h+='</div>';
-      }
-    }
-  }catch(e){}
-  h+='<h2>访问量（近 7 天）</h2><div class="grid">';
-  h+='<div class="card"><div class="k">今日请求</div><div class="v">'+(v.total||0)+'</div></div>';
-  h+='<div class="card"><div class="k">今日独立 IP</div><div class="v" style="color:#e0a458">'+(v.uniq_ips||0)+'</div></div>';
-  h+='<div class="card"><div class="k">意见条数</div><div class="v">'+(f.total||0)+'</div></div>';
-  h+='</div>';
-  h+='<table><thead><tr><th>日期</th><th class="num">请求数</th></tr></thead><tbody>';
-  (v.days||[]).forEach(function(d){ h+='<tr><td>'+esc(d.date)+'</td><td class="num">'+d.hits+'</td></tr>'; });
-  h+='</tbody></table>';
-
-    // ===== 最近 24 小时访问曲线 =====
-  try{
-    var hv=await (await fetch('/admin/api/visitors-hourly')).json();
-    var hrow=hv.rows||[], hmx=hv.max||1, htot=hv.total||0;
-    var W=960,H=180,PL=48,PR=12,PT=14,PB=26, plotW=W-PL-PR, plotH=H-PT-PB;
-    var xx=function(i){return PL+(i/Math.max(1,hrow.length-1))*plotW;};
-    var yy=function(v){return PT+plotH-(v/hmx)*plotH;};
-    var pts=hrow.map(function(r,i){return xx(i).toFixed(1)+','+yy(r.n).toFixed(1);}).join(' ');
-    var sv='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px">';
-    sv+='<defs><linearGradient id="vg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7aa2f7" stop-opacity=".32"/><stop offset="100%" stop-color="#7aa2f7" stop-opacity="0"/></linearGradient></defs>';
-    // 【2026-12-10】纵轴加 25% / 75% 两档（用户要的是纵坐标细一点）
-    [0,0.25,0.5,0.75,1].forEach(function(pr){
-      var v=Math.round(hmx*pr), y2=yy(v);
-      sv+='<line x1="'+PL+'" y1="'+y2.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y2.toFixed(1)+'" stroke="rgba(128,128,128,.18)" stroke-width="1"/>';
-      sv+='<text x="'+(PL-6)+'" y="'+(y2+4).toFixed(1)+'" fill="#6b7686" font-size="9" text-anchor="end">'+v+'</text>';
-    });
-    sv+='<polygon points="'+pts+' '+(W-PR)+','+(PT+plotH)+' '+PL+','+(PT+plotH)+'" fill="url(#vg)"/>';
-    sv+='<polyline points="'+pts+'" fill="none" stroke="#7aa2f7" stroke-width="1.8"/>';
-    // 横轴：每 4 小时 + 额外补 1/4 和 3/4 位置
-    var _tickSet={};
-    // 横轴：每 4 小时一个 + 最后一个（用户确认恢复原样）
-    hrow.forEach(function(r,i){ if(i%4===0||i===hrow.length-1) _tickSet[i]=1; });
-    Object.keys(_tickSet).map(Number).sort(function(a,b){return a-b;}).forEach(function(i){
-      var r=hrow[i]; if(!r) return;
-      sv+='<text x="'+xx(i).toFixed(1)+'" y="'+(PT+plotH+14)+'" fill="#6b7686" font-size="9" text-anchor="middle">'+r.hour+'</text>';
-    });
-    // 悬停提示：每个采样点一个透明圆点 + <title>
-    hrow.forEach(function(r,i){
-      sv+='<circle cx="'+xx(i).toFixed(1)+'" cy="'+yy(r.n).toFixed(1)+'" r="6" fill="transparent" style="cursor:pointer">'
-        +'<title>'+r.hour+'  访问 '+r.n+' 次</title></circle>';
-    });
-    sv+='</svg>';
-    h+='<h2>24h访问曲线 <span style="font-size:12px;font-weight:400;color:var(--text3)">（按小时 · 共 '+htot+' 次请求）</span></h2>'+sv;
-  }catch(e){}
-h+='<h2>独立 IP（近 7 天，按请求数）</h2><table><thead><tr><th>IP</th><th class="num">请求</th></tr></thead><tbody>';
-  (v.by_ip||[]).forEach(function(x){ h+='<tr><td>'+esc(String(x.ip).replace('::ffff:',''))+'</td><td class="num">'+x.n+'</td></tr>'; });
-  h+='</tbody></table>';
-
-  // ===== 漏舰长台账（dm_gap）=====
-  try{
-    var gp=await (await fetch('/admin/api/gaps')).json();
-    h+='<h2>漏舰长台账 <span style="font-size:12px;font-weight:400;color:var(--text3)">（真实价丢失 / 红包价异常，按官方标价补）</span></h2>';
-    h+='<div class="grid">';
-    h+='<div class="card"><div class="k">缺口条数</div><div class="v">'+(gp.total||0)+'</div></div>';
-    h+='<div class="card"><div class="k">涉及金额</div><div class="v" style="color:#e0a458">￥'+((gp.sum||0).toFixed(2))+'</div></div>';
-    h+='<div class="card"><div class="k">已补账</div><div class="v">'+(gp.applied||0)+'</div></div>';
-    h+='</div>';
-    if((gp.rows||[]).length){
-      h+='<table><thead><tr><th>日期</th><th>场次</th><th>UID</th><th class="num">补账金额</th><th>类型</th><th>状态</th><th>说明</th></tr></thead><tbody>';
-      (gp.rows||[]).forEach(function(g){
-        h+='<tr><td>'+esc(g.day)+'</td><td style="font-size:11px">'+esc(g.session_id||'-')+'</td><td class="num">'+g.uid+'</td>';
-        h+='<td class="num" style="color:#e0a458">￥'+Number(g.official_price).toFixed(2)+'</td>';
-        h+='<td>'+esc(g.kind)+'</td>';
-        h+='<td>'+(g.applied?'<span style="color:#4caf50">已补</span>':'<span style="color:#e0a458">仅记账</span>')+'</td>';
-        h+='<td style="font-size:11px;color:var(--text3)">'+esc(g.note||'')+'</td></tr>';
-      });
-      h+='</tbody></table>';
-    } else {
-      h+='<div class="muted" style="font-size:12px;margin:8px 0">暂无缺口（每天 04:20 自动扫描）</div>';
-    }
-  }catch(e){}
-
-  // ===== 漏录检测（dm_missed）[2026-12-15 新] =====
-  try{
-    var ms=await (await fetch('/admin/api/missed')).json();
-    h+='<h2>漏录检测 <span style="font-size:12px;font-weight:400;color:var(--text3)">（有场次统计但无归档块 · 每天 06:30 扫描）</span></h2>';
-    if(!ms.total){
-      h+='<div class="muted" style="font-size:12px;margin:8px 0">没有检测到漏录场次</div>';
-    } else {
-      h+='<div class="grid">';
-      h+='<div class="card"><div class="k">漏录场次</div><div class="v" style="color:#e0a458">'+ms.total+'</div></div>';
-      h+='<div class="card"><div class="k">未处理</div><div class="v">'+(ms.unresolved||0)+'</div></div>';
-      h+='</div>';
-      h+='<table><thead><tr><th>日期</th><th>主播</th><th>场次</th><th class="num">弹幕条数</th><th>发现时间</th><th>说明</th></tr></thead><tbody>';
-      (ms.rows||[]).forEach(function(m){
-        var ft = m.found_ms ? new Date(m.found_ms).toLocaleString('zh-CN',{hour12:false}) : '-';
-        h+='<tr><td>'+esc(m.day)+'</td><td>'+esc(m.uname||('UID '+m.uid))+'</td>';
-        h+='<td style="font-size:11px">'+esc(m.session_id)+'</td>';
-        h+='<td class="num" style="color:#e0a458">'+Number(m.danmaku_count||0).toLocaleString()+'</td>';
-        h+='<td style="font-size:11px">'+esc(ft)+'</td>';
-        h+='<td style="font-size:11px;color:var(--text3)">'+esc(m.note||'')+'</td></tr>';
-      });
-      h+='</tbody></table>';
-      h+='<div class="muted" style="font-size:12px;margin:8px 0">说明：弹幕原文没进库，无法事后补录；这里只做发现与提醒。预防靠「主播开播前已在监控名单」。</div>';
-    }
-  }catch(e){}
-
-  // ===== 存储与归档 =====
-  try{
-  // ===== 【2026-12-14】系统监控（磁盘/内存/网络/负载/进程/服务）=====
-  try{
-    var sm=await (await fetch('/admin/api/sysmon')).json();
-    h+='<h2>系统监控</h2>';
-    var card=function(k,v,sub,warn){
-      return '<div class="card"><div class="k">'+k+'</div><div class="v" style="font-size:15px'+(warn?';color:#e0a458':'')+'">'+v+
-        (sub?'<span style="font-size:11px;color:var(--text3)"> '+sub+'</span>':'')+'</div></div>';
-    };
-    h+='<div class="grid">';
-    if(sm.disk){
-      var dp=sm.disk.pct;
-      h+=card('磁盘占用',dp+'%','已用 '+sm.disk.usedMB+'MB / 共 '+sm.disk.totalMB+'MB · 剩 '+sm.disk.availMB+'MB', dp>=80);
-    }
-    if(sm.mem){
-      var mp=sm.mem.totalMB?Math.round(sm.mem.usedMB/sm.mem.totalMB*100):0;
-      h+=card('内存占用',mp+'%','已用 '+sm.mem.usedMB+'MB / 共 '+sm.mem.totalMB+'MB · 可用 '+sm.mem.availMB+'MB', sm.mem.availMB<200);
-    }
-    if(sm.load){
-      h+=card('系统负载',sm.load.l1.toFixed(2),'1分钟 · 5分钟 '+sm.load.l5.toFixed(2)+' · 15分钟 '+sm.load.l15.toFixed(2), sm.load.l1>2);
-    }
-    if(sm.uptimeSec){
-      var ud=Math.floor(sm.uptimeSec/86400), uh=Math.floor((sm.uptimeSec%86400)/3600);
-      h+=card('运行时长', ud+' 天 '+uh+' 小时','',false);
-    }
-    if(sm.net){
-      var rxGB=(sm.net.rxBytes/1073741824).toFixed(2), txGB=(sm.net.txBytes/1073741824).toFixed(2);
-      h+=card('网络累计', rxGB+' GB 入', '出 '+txGB+' GB · '+sm.net.iface, false);
-    }
-    if(sm.sizes){
-      h+=card('数据目录', sm.sizes.dbMB+' MB','',false);
-      h+=card('备份目录', sm.sizes.backupMB+' MB','',false);
-    }
-    h+='</div>';
-
-    // [2026-12-15] 服务状态已合并到下方「服务状态」板块（那边有启动时间/重启次数/历史），
-    //   这里不再重复输出，只把内存数字交给那边用。
-    window._svcMem = {};
-    (sm.services||[]).forEach(function(s2){ window._svcMem[s2.name] = s2.memMB; });
-
-    if((sm.procs||[]).length){
-      h+='<h2>内存占用 TOP</h2><table><thead><tr><th>用户</th><th class="num">内存</th><th class="num">CPU</th><th>进程</th></tr></thead><tbody>';
-      sm.procs.forEach(function(pr){
-        h+='<tr><td class="muted">'+esc(pr.user)+'</td><td class="num">'+pr.rssMB+' MB</td><td class="num">'+pr.cpu.toFixed(1)+'%</td><td class="muted" style="font-size:11px">'+esc(pr.cmd)+'</td></tr>';
-      });
-      h+='</tbody></table>';
-    }
-  }catch(e){ h+='<h2>系统监控</h2><div class="muted">加载失败: '+esc(e.message)+'</div>'; }
-
-    var st=await (await fetch('/admin/api/storage')).json();
-    h+='<h2>存储状态</h2><div class="grid">';
-    h+='<div class="card"><div class="k">数据库</div><div class="v" style="font-size:15px">'+(st.dbBytes/1024/1024).toFixed(1)+' MB</div></div>';
-    h+='<div class="card"><div class="k">WAL</div><div class="v" style="font-size:15px">'+(st.walBytes/1024/1024).toFixed(1)+' MB</div></div>';
-    if (st.mem) h+='<div class="card"><div class="k">进程内存</div><div class="v" style="font-size:15px;color:'+(st.mem.heapUsedMB>st.mem.heapLimitMB*0.7?'#e0a458':'inherit')+'">'+st.mem.rssMB+' MB<span style="font-size:11px;color:var(--text3)"> 堆 '+st.mem.heapUsedMB+'/'+st.mem.heapLimitMB+'</span></div></div>';
-    if (st.cache) h+='<div class="card"><div class="k">接口缓存</div><div class="v" style="font-size:15px">'+st.cache.items+' 条<span style="font-size:11px;color:var(--text3)"> ≈'+st.cache.estHeapMB+'MB / '+(st.cache.jsonBytes/1048576).toFixed(1)+'MB JSON</span></div></div>';
-    h+='<div class="card"><div class="k">弹幕块</div><div class="v">'+st.blocks+'</div></div>';
-    h+='<div class="card"><div class="k">已归档条数</div><div class="v">'+(st.blockItems||0).toLocaleString()+'</div></div>';
-    h+='<div class="card"><div class="k">热区未归档</div><div class="v" style="color:'+(st.hot>50000?'#e0a458':'inherit')+'">'+st.hot+'</div></div>';
-    h+='<div class="card"><div class="k">场次</div><div class="v">'+st.sessions+'</div></div>';
-    h+='<div class="card"><div class="k">有统计</div><div class="v">'+st.withStat+'</div></div>';
-    h+='<div class="card"><div class="k">平均块大小</div><div class="v" style="font-size:15px">'+(st.avgBlockBytes/1024).toFixed(0)+' KB</div></div>';
-    h+='</div>';
-    var bytesPer=(st.blockItems?st.blockBytes/st.blockItems:0);
-    h+='<div class="muted" style="font-size:12px;margin-bottom:8px">实测 '+(bytesPer).toFixed(2)+' 字节/条 · 倒排 '+st.posUsers.toLocaleString()+' 用户 / '+st.positions.toLocaleString()+' 位置 · 月度去重用户 '+st.monthUsers.toLocaleString()+'</div>';
-    if((st.living||[]).length){
-      h+='<h2>正在录制（'+st.living.length+'）</h2><table><thead><tr><th>场次</th><th class="num">弹幕</th><th class="num">互动</th><th class="num">收入</th></tr></thead><tbody>';
-      st.living.forEach(function(r){ h+='<tr><td class="muted">'+esc(r.session_id)+'</td><td class="num">'+(r.danmaku_count||0).toLocaleString()+'</td><td class="num">'+(r.interaction_count||0).toLocaleString()+'</td><td class="num">'+(r.total_income||0).toFixed(2)+'</td></tr>'; });
-      h+='</tbody></table>';
-    }
-    h+='<h2>最近归档的场次</h2><table><thead><tr><th>主播</th><th>开播</th><th>下播</th><th class="num">时长</th><th class="num">弹幕</th><th class="num">收入</th></tr></thead><tbody>';
-    (st.recent||[]).forEach(function(r){
-      var p2=function(x){return String(x).padStart(2,'0')};
-      var f=function(ms){ if(!ms) return '-'; var d=new Date(ms); return (d.getMonth()+1)+'-'+p2(d.getDate())+' '+p2(d.getHours())+':'+p2(d.getMinutes()); };
-      h+='<tr><td>'+esc(r.uname||'-')+'</td>';
-      h+='<td class="muted">'+f(r.start_ms)+'</td>';
-      h+='<td class="muted">'+f(r.end_ms)+'</td>';
-      h+='<td class="num">'+(r.duration_min?Math.round(r.duration_min)+' 分':'-')+'</td>';
-      h+='<td class="num">'+(r.danmaku_count||0).toLocaleString()+'</td>';
-      h+='<td class="num">'+(r.total_income||0).toFixed(2)+'</td></tr>';
-    });
-    h+='</tbody></table>';
-  }catch(e){ h+='<h2>存储状态</h2><div class="muted">读取失败: '+esc(e.message)+'</div>'; }
-
-  // ===== 运行日志 =====
-  h+='<h2>运行日志</h2><div style="margin-bottom:8px">';
-  h+='<select id="logSrc" style="background:#1c2028;border:1px solid #2a2f3a;color:#dfe4ea;padding:5px 10px;border-radius:6px">';
-  h+='<option value="rec">录制器</option><option value="web">网站</option><option value="access">访问日志</option></select> ';
-  h+='<button id="logReload" style="background:#2a3547;border:1px solid #3d4d66;color:#dfe4ea;padding:5px 14px;border-radius:6px;cursor:pointer">刷新</button> ';
-  h+='<span class="muted" style="font-size:11px">录制器/网站日志已过滤 IP 与身份信息</span></div>';
-  h+='<pre id="logBody" style="background:#0b0e12;border:1px solid #1e232c;border-radius:8px;padding:12px;max-height:420px;overflow:auto;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-all;margin:0">加载中…</pre>';
-
-  // 访客明细：分页显示，不再一长串往下排
-  var _vp = window._vPage || 1, _vsize = 8;
-  var _vAll = vd.rows || [];
-  var _vPages = Math.max(1, Math.ceil(_vAll.length / _vsize));
-  if (_vp > _vPages) _vp = _vPages;
-  window._vPage = _vp;
-  var _vRows = _vAll.slice((_vp - 1) * _vsize, _vp * _vsize);
-  h+='<h2 style="display:flex;align-items:center;gap:12px">今天谁看了什么（可查近7天）'+
-     '<select id="vdDays" style="font-size:12px" title="时间范围"><option value="1">今天</option><option value="3">近 3 天</option><option value="7">近 7 天</option></select>'+
-     '<span class="muted" style="font-size:12px">共 '+_vAll.length+' 个 IP</span>'+
-     '<span style="margin-left:auto;font-size:12px">'+
-     '<button onclick="vPage('+(_vp-1)+')" '+(_vp<=1?'disabled':'')+' style="padding:3px 10px">上一页</button>'+
-     ' <span class="muted">'+_vp+' / '+_vPages+'</span> '+
-     '<button onclick="vPage('+(_vp+1)+')" '+(_vp>=_vPages?'disabled':'')+' style="padding:3px 10px">下一页</button>'+
-     '</span></h2>';
-  if(!_vAll.length){ h+='<div class="muted">今天还没有访问记录</div>'; }
-  else{
-    _vRows.forEach(function(r){
-      h+='<div class="card" style="margin-bottom:8px">';
-      h+='<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px">';
-      h+='<b style="font-size:13px">'+esc(r.ip)+'</b>';
-      h+='<span class="muted" style="font-size:11px">'+r.hits+' 次 · '+esc(String(r.first).slice(11))+' ~ '+esc(String(r.last).slice(11))+'</span>';
-      h+='</div>';
-      h+='<div style="font-size:12px;color:#9aa4b2;line-height:1.8">';
-      h+='<span class="muted">页面：</span>';
-      h+=r.pages.map(function(x){return esc(x.name)+'('+x.n+')'}).join(' · ');
-      h+='</div>';
-      if(r.anchors && r.anchors.length){
-        h+='<div style="font-size:12px;color:#e0a458;line-height:1.8">';
-        h+='<span class="muted">看过的主播：</span>';
-        h+=r.anchors.map(function(x){return esc(x.name)+'('+x.n+')'}).join(' · ');
-        h+='</div>';
-      }
-      h+='</div>';
-    });
-  }
-
-  h+='<h2>热门路径</h2><table><thead><tr><th>路径</th><th class="num">次数</th></tr></thead><tbody>';
-  (v.by_path||[]).forEach(function(x){ h+='<tr><td title="'+esc(x.raw||x.path)+'">'+esc(x.path)+'</td><td class="num">'+x.n+'</td></tr>'; });
-  h+='</tbody></table>';
-
-  h+='<h2>收到的意见（'+f.total+' 条）</h2>';
-  if(!(f.rows||[]).length){ h+='<div class="muted">还没有</div>'; }
-  else{
-    h+='<table><thead><tr><th>时间</th><th>来源</th><th>意见</th><th>想录制的主播</th><th>IP</th></tr></thead><tbody>';
-    (f.rows||[]).forEach(function(r){
-      h+='<tr><td class="muted" style="white-space:nowrap">'+esc(r.ts)+'</td>';
-      h+='<td class="muted">'+esc(r.page||'-')+'</td>';
-      h+='<td>'+(r.text?esc(r.text):'<span class=\"muted\">（空）</span>')+'</td>';
-      h+='<td style="color:#e0a458">'+esc(r.want||'')+'</td>';
-      h+='<td class="muted" style="font-size:11px">'+esc(String(r.ip||'').replace('::ffff:',''))+'</td></tr>';
-    });
-    h+='</tbody></table>';
-  }
-  // ===== 【2026-12-12】流水差异（独立标签）=====
-  try{
-    var fd=await (await fetch('/admin/api/flow-diff?limit=200')).json();
-    h+='<h2>流水差异</h2>';
-    h+='<div class="muted" style="font-size:12px;margin-bottom:8px">共 '+fd.total+' 场，其中 '+fd.changed+' 场有差异。旧值=录制增量，新值=全量重算。</div>';
-    if(fd.rows&&fd.rows.length){
-      var th='';
-      fd.rows.forEach(function(r){
-        var dg=r.d_guard,dgf=r.d_gift,ds=r.d_sc,dtot=r.d_total;
-        // [2026-12-14 修] 原来只判断舰长/礼物/SC 三项差，漏了「合计差」——
-        //   有些记录只有合计变了（下播期间收入调整），三项都是 0 → 被 return 掉，
-        //   表现就是「明明有差异却不显示」。现在把合计也纳入判断。
-        if(Math.abs(dg)<0.01&&Math.abs(dgf)<0.01&&Math.abs(ds)<0.01&&Math.abs(dtot||0)<0.01) return;
-        var col=function(v){ return v>0?'#4a9e6b':(v<0?'#d94a7a':'#7c8aa0'); };
-        var t=r.start_ms?new Date(Number(r.start_ms)).toLocaleString('zh-CN',{hour12:false}).slice(5,16):'-';
-        th+='<tr><td>'+esc(r.uname)+'</td><td class="muted" style="font-size:11px">'+esc(t)+'</td>';
-        th+='<td class="num">'+Math.round(r.old_guard)+' → '+Math.round(r.new_guard)+'</td>';
-        th+='<td class="num" style="color:'+col(dgf)+'">'+(Math.abs(dgf)<0.01?'-':(dgf>0?'+':'')+dgf.toFixed(2))+'</td>';
-        th+='<td class="num" style="color:'+col(ds)+'">'+(Math.abs(ds)<0.01?'-':(ds>0?'+':'')+ds.toFixed(2))+'</td>';
-        // dtot 已在上面声明
-        th+='<td class="num" style="color:'+col(dtot)+';font-weight:600">'+(Math.abs(dtot)<0.01?'0':(dtot>0?'+':'')+dtot.toFixed(2))+'</td></tr>';
-      });
-      h+='<table><thead><tr><th>主播</th><th>开播</th><th class="num">舰长 旧→新</th><th class="num">礼物差</th><th class="num">SC差</th><th class="num">合计差</th></tr></thead><tbody>'+th+'</tbody></table>';
-    } else { h+='<div class="muted">暂无记录</div>'; }
-  }catch(e){ h+='<h2>流水差异</h2><div class="muted">加载失败: '+esc(e.message)+'</div>'; }
-
-  // ===== 【2026-12-12】服务状态（独立标签）=====
-  try{
-    var sv=await (await fetch('/admin/api/services-status')).json();
-    h+='<h2>服务状态</h2>';
-    var upH=Math.floor((sv.system_uptime_sec||0)/3600), upM=Math.floor(((sv.system_uptime_sec||0)%3600)/60);
-    h+='<div class="muted" style="font-size:12px;margin-bottom:8px">服务器已运行 '+upH+' 小时 '+upM+' 分</div>';
-    var sh='';
-    (sv.services||[]).forEach(function(x){
-      var okc=x.active==='active'?'#4a9e6b':'#d94a7a';
-      // [2026-12-15] 合并 sysmon 的内存数据（原来分两个板块，用户要求合并）
-      var _mem = (window._svcMem && window._svcMem[x.name]);
-      sh+='<tr><td>'+esc(x.name)+'</td><td style="color:'+okc+'">'+esc(x.active)+'</td>';
-      sh+='<td class="num">'+(_mem!=null?_mem+' MB':'-')+'</td>';
-      sh+='<td class="muted" style="font-size:11px">'+esc(window._fmtLocalTime ? window._fmtLocalTime(x.since) : (x.since||'-'))+'</td><td class="num">'+x.restarts+'</td>';
-      sh+='<td class="muted" style="font-size:11px;cursor:pointer" onclick="toggleHist(this)">展开▼</td></tr>';
-      var hh='';
-      (x.history||[]).forEach(function(e){
-        var cc=e.kind==='start'?'#4a9e6b':(e.kind==='fail'?'#d94a7a':'#7c8aa0');
-        hh+='<tr><td class="muted" style="font-size:11px">'+esc(e.ts)+'</td><td style="color:'+cc+'">'+esc(e.kind)+'</td><td class="muted" style="font-size:11px">'+esc(e.msg)+'</td></tr>';
-      });
-      sh+='<tr style="display:none"><td colspan="6" style="background:#12161c;padding:8px 12px">'+(hh?'<table style="width:100%"><tbody>'+hh+'</tbody></table>':'<span class="muted">暂无记录</span>')+'</td></tr>';
-    });
-    h+='<table><thead><tr><th>服务</th><th>状态</th><th class="num">内存</th><th>启动时间</th><th class="num">重启次数</th><th></th></tr></thead><tbody>'+sh+'</tbody></table>';
-  }catch(e){ h+='<h2>服务状态</h2><div class="muted">加载失败: '+esc(e.message)+'</div>'; }
-
-  document.getElementById('app').innerHTML=h;
-  var _vdSel=document.getElementById('vdDays'); if(_vdSel){ _vdSel.value=String(window._vdDays||1); _vdSel.onchange=function(){ window._vdDays=Number(_vdSel.value)||1; load(); }; }
-
-// 把连续内容按 <h2> 分组，变成可切换的标签页
-function buildTabs(){
-  var app=document.getElementById('app');
-  var kids=Array.prototype.slice.call(app.children);
-  if(!kids.length) return;
-  var groups=[], cur=null;
-  kids.forEach(function(el){
-    if(el.tagName==='H2'){
-      // 标题里如果带按钮（如分页），整块保留在组内
-      // 只取标题文字，不把里面的分页按钮也算进去
-      var _t = '';
-      for (var _i = 0; _i < el.childNodes.length; _i++) {
-        if (el.childNodes[_i].nodeType === 3) { _t += el.childNodes[_i].nodeValue; }
-        else break;
-      }
-      cur={title:(_t || el.textContent || '').trim(), els:[el]};
-      groups.push(cur);
-    } else if(cur){ cur.els.push(el); }
-    else { cur={title:'概览', els:[el]}; groups.push(cur); }
-  });
-  if(groups.length<2) return;
-  var bar=document.createElement('div');
-  bar.className='m-tabs';
-  var panels=[];
-  groups.forEach(function(g,i){
-    var a=document.createElement('a');
-    a.textContent=g.title.replace(/（.*?）/g,'').replace(/\(.*?\)/g,'').trim();
-    a.onclick=function(){ show(i); };
-    bar.appendChild(a);
-    var d=document.createElement('div');
-    d.className='m-panel';
-    g.els.forEach(function(e){ d.appendChild(e); });
-    panels.push(d);
-  });
-  app.innerHTML='';
-  app.appendChild(bar);
-  panels.forEach(function(d){ app.appendChild(d); });
-  var cur2=Number(sessionStorage.getItem('adminTab')||0);
-  if(cur2>=groups.length) cur2=0;
-  function show(i){
-    panels.forEach(function(d,k){ d.style.display = k===i?'block':'none'; });
-    Array.prototype.forEach.call(bar.children,function(a,k){ a.className = k===i?'on':''; });
-    sessionStorage.setItem('adminTab',i);
-  }
-  show(cur2);
-  window.__showTab=show;
-}
-
-  // 日志区：切换与刷新
-  (function(){
-    var body=document.getElementById('logBody');
-    var sel=document.getElementById('logSrc');
-    if(!body||!sel) return;
-    async function pull(){
-      body.textContent='加载中…';
-      try{
-        var d=await (await fetch('/admin/api/logs?src='+sel.value+'&n=400')).json();
-        body.textContent=(d.rows&&d.rows.length)?d.rows.join(String.fromCharCode(10)):'（暂无日志）';
-        body.scrollTop=body.scrollHeight;
-      }catch(e){ body.textContent='加载失败: '+e.message; }
-    }
-    sel.onchange=pull;
-    var btn=document.getElementById('logReload');
-    if(btn) btn.onclick=pull;
-    pull();
-  })();
-  buildTabs();
-}
-load();
-</script></body></html>`;
-}
-
 function adminLoginPage(err) {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>管理后台</title><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -669,12 +212,12 @@ const API_LABELS_EXTRA = {
   '/api/user/sessions-detail': '弹幕搜索', '/api/session/replay': '弹幕回放', '/api/session/sc': 'SC 回放',
   '/api/user/danmaku': '用户弹幕', '/api/user/session': '用户场次', '/api/danmaku/window': '跨场弹幕',
   '/api/sessions-detail': '弹幕搜索', '/api/report/monthly': '主播月度明细',
-  '/api/setup/channels': '管理·频道', '/api/setup/channels/add': '管理·添加主播', '/api/setup/channels/delete': '管理·删除主播',
-  '/api/setup/channels/update': '管理·修改主播', '/api/setup/groups': '管理·分组', '/api/setup/config': '管理·配置',
-  '/api/setup/backups': '管理·备份', '/api/setup/backups/create': '管理·创建备份', '/api/setup/backups/download': '管理·下载备份',
-  '/api/setup/backups/delete': '管理·删除备份', '/api/setup/data-info': '管理·数据概况', '/api/setup/maintenance': '管理·维护',
-  '/api/setup/logs': '管理·日志', '/api/setup/services': '管理·服务状态', '/api/setup/status': '管理·系统状态',
-  '/api/setup/admin-key': '管理·口令', '/api/setup/avatars': '管理·头像缓存', '/api/setup/avatars/refresh': '管理·刷新头像',
+  '/api/admin/channels': '管理·频道', '/api/admin/channels/add': '管理·添加主播', '/api/admin/channels/delete': '管理·删除主播',
+  '/api/admin/channels/update': '管理·修改主播', '/api/admin/groups': '管理·分组', '/api/admin/config': '管理·配置',
+  '/api/admin/backups': '管理·备份', '/api/admin/backups/create': '管理·创建备份', '/api/admin/backups/download': '管理·下载备份',
+  '/api/admin/backups/delete': '管理·删除备份', '/api/admin/data-info': '管理·数据概况', '/api/admin/maintenance': '管理·维护',
+  '/api/admin/logs': '管理·日志', '/api/admin/services': '管理·服务状态', '/api/admin/status': '管理·系统状态',
+  '/api/admin/admin-key': '管理·口令', '/api/admin/avatars': '管理·头像缓存', '/api/admin/avatars/refresh': '管理·刷新头像',
   '/api/avatar': '主播头像', '/api/channel': '主播信息', '/api/meta': '站点信息', '/api/years': '年份列表',
   '/api/liveboard': '实时看板', '/api/channels': '主播列表', '/api/report/monthly-all': '月度直播',
   '/api/board/unions': '社团列表', '/api/overview/stats': '概览', '/api/report/overview': '流水总览',
@@ -691,7 +234,7 @@ const API_LABELS_EXTRA = {
   '/api/feedback': '意见提交', '/api/feedback/list': '意见列表', '/api/fans/all': '粉丝全景',
   '/api/fanmedal/status': '粉丝牌状态', '/api/guard/reconcile': '舰长核对', '/api/anchor/roommap': '房间映射',
   '/api/admin/services': '服务检测', '/api/stats/visitors': '访客统计', '/api/stats/visitor-detail': '访客明细',
-  '/api/stats/live-trend': '同接趋势', '/api/__guard': '健康检查', '/setup': '管理设置'
+  '/api/stats/live-trend': '同接趋势', '/api/__guard': '健康检查', '/admin': '管理后台'
 };
 function pathLabelCn(p) {
   var raw = String(p || ''); var pth = raw.split('?')[0];
@@ -704,13 +247,16 @@ function pathLabelCn(p) {
 }
 function json(res, data, code = 200, req = null) {
   // 头像统一走本站缓存 /avatar/<uid>（前端不再直连 B 站，避免防盗链与重复加载）
-  const body = JSON.stringify(data, function (k, v) { if (k === 'face_url' && typeof v === 'string' && /^https?:/i.test(v) && this && this.uid) return '/avatar/' + this.uid; return v; });
+  const body = JSON.stringify(data, function (k, v) { if (k === 'face_url' && this && this.uid) { if (typeof v === 'string' && /^https?:/i.test(v)) return '/avatar/' + this.uid; if (!v) return '/avatar/' + this.uid; } return v; });
   // 缓存分工（2026-12-09）：
   //   小响应 → cacheSet 在服务端缓存（省计算，占内存少）
   //   大响应 → 不占服务端内存，交给浏览器存（Cache-Control）
   // 实时性接口：数据随时在变，浏览器不能存
   const _p = (req && req.url) ? String(req.url).split('?')[0] : '';
   const _realtime =
+    _p.startsWith('/api/admin/') ||
+    _p.startsWith('/admin/api/') ||
+    _p === '/api/channels' ||
     _p === '/api/liveboard' ||        // 实时看板（同接/在线随时变）
     _p === '/api/danmaku' ||          // 弹幕流
     _p === '/api/freshness' ||        // 数据新鲜度
@@ -878,16 +424,16 @@ function warmDailyCache() {
 // 时间戳 → 本地日期字符串（YYYY-MM-DD）
 // 绝不能用 toISOString()：服务器 CST 是 UTC+8，凌晨 0-8 点会算成前一天
 // 数据分界点：2026-12-10 00:00
-// 【2026-12-12 改】原为 12-07。用户决定：12-10 之前的场次统一用外部数据（外部数据源/外部数据），
+// 【2026-12-12 改】原为 12-07。用户决定：12-10 之前的场次统一用外部数据（斗虫网/数据网），
 // 因为本地录制在 12-07~12-09 仍有 12~16% 的流水缺口（12-07 缺口几乎全来自 某主播 -￥…）。
 // 【2026-12-12 续】切点抽到 lib/cutover.js 作为单一来源：
 //   之前 server.js 与 lib/active.js 各写一份，server.js 改了 active.js 没改，
-//   导致 12-07~09 被外部+本地重复计算（某主播多 ￥101,411）。
+//   导致 12-07~09 被外部+本地重复计算（某主播多 ￥…）。
 // 回滚：改 lib/cutover.js 里的 2026, 11, 10（两处调用方自动跟随）。
 const { CUTOVER_MS } = require('./lib/cutover');
 const CUTOVER_STR = '2026-12-07 00:00:00';
 
-// 外部数据源的历史名字（主播改过名）
+// 斗虫网的历史名字（主播改过名）
 // external_stats.live_duration 是 'HH:MM:SS' 字符串，转成小时数
 function durToHours(v) {
   if (v == null) return 0;
@@ -898,13 +444,13 @@ function durToHours(v) {
   return isFinite(n) ? n / 60 : 0;
 }
 
-const NAME_ALIAS = (OPEN_CFG.nameAlias && typeof OPEN_CFG.nameAlias === 'object') ? OPEN_CFG.nameAlias : {};
+const NAME_ALIAS = {};
 
 // ===================== 统一数据层 =====================
 // 所有报表都通过这里取数，避免「每个接口写一遍、改一处漏三处」
 //
 // 规则：
-//   month < 2026-12  → 外部数据源 external_stats（本地已归档）
+//   month < 2026-12  → 斗虫网 external_stats（本地已归档）
 //   month >= 2026-12 → 本地 live_session
 //
 // 返回统一结构：{ uid, uname, sessions, danmaku, gift, guard, sc, revenue,
@@ -912,7 +458,7 @@ const NAME_ALIAS = (OPEN_CFG.nameAlias && typeof OPEN_CFG.nameAlias === 'object'
 
 function isExtMonth(month) { return !!month && month < '2026-12'; }
 
-// 本地时间戳 → 'YYYY-MM-DD HH:mm:ss'（查外部数据源表的字符串比较用）
+// 本地时间戳 → 'YYYY-MM-DD HH:mm:ss'（查斗虫网表的字符串比较用）
 function localStampStr(ms) {
   const d = new Date(ms);
   const p = n => String(n).padStart(2, '0');
@@ -920,15 +466,15 @@ function localStampStr(ms) {
          p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
 }
 
-// 外部数据源月表（按月全站）
+// 斗虫网月表（按月全站）
 function extMonthRows(month) {
   const ym = month.replace('-', '');
   const aliases = {};
   for (const [cur, old] of Object.entries(NAME_ALIAS)) aliases[old] = cur;
 
   // 【2026-12-11 修】原来这里只用精确匹配 byName.get(c.uname)，导致
-  //   示例主播 / 示例主播（大小写）、示例主播 / 示例主播（后缀）
-  // 这类名字差异全部匹配不上，整月数据丢失（实测示例主播 302 场没并进来）。
+  //   某主播 / 某主播（大小写）、某主播 / 某主播（后缀）
+  // 这类名字差异全部匹配不上，整月数据丢失（实测某主播 302 场没并进来）。
   // 和 monthBoard 用同一套归一化规则。
   const norm = (t) => String(t || '').trim().toLowerCase()
     .replace(/[_\-\s]*(channel|official|offical)$/g, '')
@@ -941,7 +487,7 @@ function extMonthRows(month) {
       "FROM external_stats WHERE month=?").all(ym)) {
     const nm = aliases[e.anchor_name] || e.anchor_name;
     const old = byName.get(nm);
-    // 同名多行时：付费人数取非零的那个（外部数据源缺时用外部数据补）
+    // 同名多行时：付费人数取非零的那个（斗虫网缺时用数据网补）
     if (old && !old.payer_count && e.payer_count) {
       e.revenue = old.revenue || e.revenue;
       e.danmaku_total = old.danmaku_total || e.danmaku_total;
@@ -971,7 +517,7 @@ function extMonthRows(month) {
       guardTotal: e.guard_3 || 0,
       active_days: e.effective_days || 0,
       valid_days: e.effective_days || 0,
-      avg_online: 0,          // 外部数据源月表没有同接均值
+      avg_online: 0,          // 斗虫网月表没有同接均值
       fansGrowth: null,
       src: 'ext'
     });
@@ -1017,7 +563,7 @@ function localMonthRows(month) {
       -- 【2026-12-13 修】「全 0 假场次」的排除条件原来写在 JOIN ON 里，只能用 live_session 字段。
       --   但 off- 场次的 live_session 三个字段常是 0（金额还没回写），
       --   而 dm_session_stat 里其实有钱 → 被误排除。
-      --   实测：示例主播 off-10000001-20261212 live 全 0、stat 金额被丢掉。
+      --   实测：弥月 off-1789460279-20261212 live 全 0、stat ￥… 被丢掉。
       --   挪到 WHERE 后可以同时看 st，只要有金额就保留。
       AND ( l.session_id IS NULL
             OR NOT (COALESCE(l.total_income,0)=0 AND COALESCE(l.danmaku_count,0)=0 AND COALESCE(l.interaction_count,0)=0)
@@ -1135,7 +681,7 @@ function monthRangeAcc(from, to) {
     const isFull = (coverFrom <= mStart && coverTo >= mEnd);
     const ratio = isFull ? 1 : Math.max(0, (coverTo - coverFrom) / (mEnd - mStart));
 
-    // 【单日或短区间】整月都用得到：直接用本地/外部数据源明细，别用月表折算
+    // 【单日或短区间】整月都用得到：直接用本地/斗虫网明细，别用月表折算
     const spanDays = (coverTo - coverFrom) / 86400000;
     if (spanDays <= 31 && !isFull) {
       // 本地精确（12-07 之后）
@@ -1183,7 +729,7 @@ function monthRangeAcc(from, to) {
       continue;
     }
 
-    // 跨分界的月（12月）：monthBoard 已内含「12-07 前外部数据源 + 12-07 后本地」
+    // 跨分界的月（12月）：monthBoard 已内含「12-07 前斗虫网 + 12-07 后本地」
     // 直接整月用，不能再分段叠加
     const crossMonth = (mStart < CUTOVER_MS && mEnd > CUTOVER_MS);
     if (crossMonth) {
@@ -1196,14 +742,14 @@ function monthRangeAcc(from, to) {
       for (const r of rangeBoard(coverFrom, coverTo)) bump(r, 1, true);
       continue;
     }
-    // 纯外部数据源月（12-07 之前）：月表按比例
+    // 纯斗虫网月（12-07 之前）：月表按比例
     for (const r of monthBoard(mm)) bump(r, ratio, false);
   }
   return [...acc.values()];
 }
 
 // 按任意时间范围聚合主播数据（rank / overview 共用）
-// 数据源：本地 live_session（12-07 起） + 外部数据源 ext_session（12-07 前）
+// 数据源：本地 live_session（12-07 起） + 斗虫网 ext_session（12-07 前）
 function rangeBoard(from, to) {
   const acc = new Map();
   const CUT = CUTOVER_MS;
@@ -1310,19 +856,11 @@ function rangeBoard(from, to) {
 }
 
 // 统一入口：按月取全站主播数据
-// 跨分界月的处理（如 2026-12）：前半段用外部数据源，后半段用本地，按主播合并
-// 社团筛选：'__other__' = 无分组；其余为精确匹配
-function _unionMatch(group, union) { return union === '__other__' ? !group : (group || '') === union; }
-function _unionUids(union) {
-  try {
-    if (union === '__other__') return db.prepare("SELECT uid FROM channel WHERE COALESCE(group_name,'')=''").all().map(function (r) { return r.uid; });
-    return db.prepare("SELECT uid FROM channel WHERE COALESCE(group_name,'')=?").all(union).map(function (r) { return r.uid; });
-  } catch (e) { return []; }
-}
+// 跨分界月的处理（如 2026-12）：前半段用斗虫网，后半段用本地，按主播合并
 function monthBoard(month) {
   if (isExtMonth(month)) return extMonthRows(month);
 
-  // 12 月这种「跨分界」的月份：本地缺的天数用外部数据源补
+  // 12 月这种「跨分界」的月份：本地缺的天数用斗虫网补
   const local = localMonthRows(month);
   const covered = new Set();   // 本地有数据的日期
   const from = new Date(month + '-01T00:00:00').getTime();
@@ -1331,11 +869,11 @@ function monthBoard(month) {
   // 【2026-12-12 修】covered 必须也遵守 CUTOVER，否则 12-07~09 会被「双边排除」：
   //   本地数据被 localMonthRows 的 l.start_ms>=CUTOVER 排除，
   //   外部数据被这里的 covered 排除 → 那几天的流水凭空消失。
-  // 实测某主播 12-07~12-09 约 ￥…因此消失，月度直播只剩 ￥…。
+  // 实测某主播 12-07~12-09 约 ￥… 因此消失，月度直播只剩 ￥…。
   for (const x of db.prepare(`SELECT DISTINCT date(start_ms/1000,'unixepoch','localtime') d
       FROM live_session WHERE start_ms>=? AND start_ms<? AND start_ms>=${CUTOVER_MS}`).all(from, to)) covered.add(x.d);
 
-  // 计算本地没覆盖的日期里，外部数据源的数据
+  // 计算本地没覆盖的日期里，斗虫网的数据
   // 【2026-12-16】12 月切点前（12/1-10）的外部金额改读 bwatch_daily（含下播）
   let extParts;
   if (month === '2026-12') {
@@ -1355,16 +893,17 @@ function monthBoard(month) {
       COALESCE(SUM(duration_min),0) dur, COUNT(*) n,
       MAX(COALESCE(duration_min,0)) maxdur
     FROM ext_session
-    WHERE start_time>=? AND start_time<?
+    WHERE source IN ('coni.top','dc.yioio.top')
+      AND start_time>=? AND start_time<?
     GROUP BY anchor_name, d`).all(localStampStr(from), localStampStr(to));
   }
 
   const aliases = {};
   for (const [cur, old] of Object.entries(NAME_ALIAS)) aliases[old] = cur;
 
-  // 【名字归一化 2026-12-09】外部的写法和我们库里的可能不同：
-  //   示例主播 / 示例主播（大小写）、示例主播 / 示例主播（后缀）
-  // 只靠精确匹配会漏人（实测示例主播的 302 场外部数据全部没并进来）
+  // 【名字归一化 2026-12-09】斗虫的写法和我们库里的可能不同：
+  //   某主播 / 某主播（大小写）、某主播 / 某主播（后缀）
+  // 只靠精确匹配会漏人（实测某主播的 302 场斗虫数据全部没并进来）
   const norm = (t) => String(t || '').trim().toLowerCase()
     .replace(/[_\-\s]*(channel|official|offical)$/g, '')
     .replace(/[_\-\s]+$/g, '');
@@ -1382,7 +921,7 @@ function monthBoard(month) {
   // 【2026-12-13】记录「本地真实直播时长」—— 必须在 extParts 合并之前取。
   //   extParts 会给 hours 加分，之后再用 hours 判断「有没有真实直播」就失效了。
   //   （踩过：某主播 外部 64 分钟让 hours=1.1，某主播 外部 421 分钟让 hours=7，
-  //     于是「hours===0 就用月表兜底」的判断永远不成立，月表 ￥…/ ￥…用不上）
+  //     于是「hours===0 就用月表兜底」的判断永远不成立，月表 ￥… / ￥… 用不上）
   const localRealHours = new Map();
   for (const r of byUid.values()) localRealHours.set(r.uid, Number(r.hours || 0));
 
@@ -1405,14 +944,14 @@ function monthBoard(month) {
     r.gift += e.gift || 0; r.guard += e.guard || 0; r.sc += e.sc || 0;
     r.revenue += e.rev || 0;
     r.hours += Math.round((e.dur || 0) / 60 * 10) / 10;
-    // 有效天：外部数据源这段里，某天任一场 >= 120 分钟的也算
+    // 有效天：斗虫网这段里，某天任一场 >= 120 分钟的也算
     if ((e.maxdur || 0) >= 120) r.valid_days = (r.valid_days || 0) + 1;
     if (r.src === 'local') r.src = 'mixed';
   }
 
   // 【2026-12-13 修】月表兜底：有些主播整月没直播，但下播期间仍收到舰长续费/礼物，
   //   这类人只有 external_stats（月表）里有数，ext_session（场次明细）里一场都没有。
-  //   实测 2026-12 有数位这样的主播，
+  //   实测 2026-12 有 7 位这样的主播（某主播/某主播/某主播/某主播/某主播/某主播/某主播），
   //   他们原来在月度直播和排行榜里完全不显示 → 与流水总览对不上。
   //   【口径依据】用户确认：外部数据本来就含下播流水
   //   （佐证：月表里 effective_days=0 却有 revenue>0 的，12 月就有 8 位、合计 ￥…）。
@@ -1460,7 +999,7 @@ function monthBoard(month) {
       //   【2026-12-13 修】原来要求 cur.src === 'local'，太严：
       //     被 extParts 补过的主播 src 会变成 'mixed'，于是走不到这里，
       //     月表明明更全却不用。
-      //     实测 某主播 月表 ￥…、实际只算出 ￥…（ext ￥…+ off ￥…）；
+      //     实测 某主播 月表 ￥…、实际只算出 ￥…（ext ￥… + off ￥…）；
       //         某主播 月表 ￥…、实际只算出 ￥…。
       //   现在改成只看「有没有真实直播时长」：
       //     hours === 0 说明本月没有一场真正的直播（只有下播收入/外部数据），
@@ -1482,11 +1021,11 @@ function monthBoard(month) {
     }
   } catch (e) {}
 
-  // 跨分界月（12月）：付费人数口径混用（外部数据源全月去重 + 本地逐场累加）会失真
+  // 跨分界月（12月）：付费人数口径混用（斗虫网全月去重 + 本地逐场累加）会失真
   // 置 0 让前端显示「-」，等 2027-01 起纯本地就准确了
   for (const r of byUid.values()) r.payers = 0;
 
-  // 【2026-12-16】12 月一次性补正（按主播分摊）：bwatch 12/1-10 + 本地 12/11+ vs 外部月表的差
+  // 【2026-12-16】12 月一次性补正（按主播分摊）：bwatch 12/1-10 + 本地 12/11+ vs 斗虫月表的差
   if (month === '2026-12') {
     try {
       for (const f of db.prepare("SELECT uid, delta FROM month_fix WHERE month='202612'").all()) {
@@ -1534,7 +1073,7 @@ function getDmStat(uid, month) {
   return out;
 }
 
-// 给定 channel 名，返回所有可能的历史名（用于查询外部数据源表）
+// 给定 channel 名，返回所有可能的历史名（用于查询斗虫网表）
 function nameVariants(uname) {
   const out = [uname];
   for (const [cur, old] of Object.entries(NAME_ALIAS)) {
@@ -1882,10 +1421,12 @@ const api = {
       CASE WHEN EXISTS(SELECT 1 FROM live_session l WHERE l.uid=c.uid AND l.status='live') THEN 1 ELSE 0 END AS recording
     FROM channel c WHERE COALESCE(c.hidden,0)=0
     ORDER BY
-      -- [开源] 分组排序取 config.json 的 groupOrder（可选；不填则非空组同级）
+      -- 分组排序：VirtuaReal 最上，PSPlive 次之，其他最后
       CASE COALESCE(NULLIF(c.group_name,''),'')
-        ${_groupOrderSql()}WHEN '' THEN 999
-        ELSE 100
+        WHEN 'VirtuaReal' THEN 0
+        WHEN 'PSPlive'    THEN 1
+        WHEN ''           THEN 3
+        ELSE 2
       END ASC,
       -- 组内按粉丝数降序。用 channel.fans_count（每日基准值）而不是实时值，
       -- 保证名次稳定不跳动；显示字段则是实时值（见上方 SELECT 的 fans_count 别名）。
@@ -2015,8 +1556,8 @@ const api = {
     // 日期型
     out.fans_day = maxOf('SELECT MAX(date) t FROM fans_daily');              // 日粉丝
     out.pay_day  = maxOf('SELECT MAX(day) t FROM pay_daily_stat');           // 付费日报
-    out.ext_start = maxOf('SELECT MAX(start_time) t FROM ext_session');      // 外部数据源场次
-    out.ext_month = maxOf('SELECT MAX(month) t FROM external_stats');        // 外部数据源月表
+    out.ext_start = maxOf('SELECT MAX(start_time) t FROM ext_session');      // 斗虫网场次
+    out.ext_month = maxOf('SELECT MAX(month) t FROM external_stats');        // 斗虫网月表
     return out;
   },
 
@@ -2061,7 +1602,7 @@ const api = {
       }
     } catch (e) {}
 
-    // ===== 优先读本地每日快照（每天 03:00 抓一次外部数据源全量）=====
+    // ===== 优先读本地每日快照（每天 03:00 抓一次斗虫网全量）=====
     // 好处：查询不再消耗外站请求，无限次查也不会有风控风险
     try {
       const KEY = a < b ? [a, b] : [b, a];
@@ -2090,8 +1631,8 @@ const api = {
       }
     } catch (e) {}
 
-    // 外部数据源接口已完全关闭（2026-12-07）
-    // 理由：本地抓取的 B站 官方数据更准确（实测梨安不迷路：B站 1007 vs 外部数据源 1185）
+    // 斗虫网接口已完全关闭（2026-12-07）
+    // 理由：本地抓取的 B站 官方数据更准确（实测梨安不迷路：B站 1007 vs 斗虫网 1185）
     // 本地快照没有的组合，直接返回空，不再请求外部
     return { error: '该组合暂无数据（本地快照尚未覆盖）', a_room: a, b_room: b };
   },
@@ -2308,7 +1849,7 @@ const api = {
         const { loadEvents } = require('./lib/sessiondetail');
         // 只扫区间内、该主播的场次，最多 50 场（防止一次扫太多块）
         // 【2026-12-11 修】原来这里无条件解码 12 场，即使 sc_index 已经覆盖了这些场次。
-        // 实测 uid=某 uid 的 SC 历史要 1.1 秒，几乎全花在重复解码上。
+        // 实测 uid=56748733 的 SC 历史要 1.1 秒，几乎全花在重复解码上。
         // 现在先查 sc_index 已覆盖的场次，只解码没覆盖的。
         const coveredSids = new Set(
           db.prepare('SELECT DISTINCT session_id FROM sc_index' +
@@ -2495,7 +2036,7 @@ const api = {
       if (!(qTo > qFrom)) qTo = Date.now() + 86400000;
     }
 
-    // 整月 → monthBoard（含外部数据源月表 / 12月混合 / 本地）
+    // 整月 → monthBoard（含斗虫网月表 / 12月混合 / 本地）
     // 其他任意区间 → monthRangeAcc（自动按天/按月选择精确或折算）
     let list;
     const wholeMonth = mq && qFrom === new Date(new Date(qFrom).getFullYear(), new Date(qFrom).getMonth(), 1).getTime();
@@ -2513,7 +2054,7 @@ const api = {
         src: r.src
       }));
     } else {
-      // v2：改用 overviewActive（含本地 + 外部历史），monthRangeAcc 读空的 danmaku 表会全 0
+      // v2：改用 overviewActive（含本地 + 斗虫历史），monthRangeAcc 读空的 danmaku 表会全 0
       list = overviewActive(db, qFrom, qTo).map(r => ({
         uid: r.uid, uname: r.uname, face_url: r.face_url, fans_count: r.fans_count,
         is_living: 0, group_name: r.group_name,
@@ -2528,7 +2069,7 @@ const api = {
       }));
     }
 
-    // 名字归一化索引（外部数据里主播名写法可能不同：示例主播 / 示例主播）
+    // 名字归一化索引（外部数据里主播名写法可能不同：某主播 / 某主播）
     // 【2026-12-13】norm 在 monthBoard / localMonthRows 里是各自的局部函数，
     //   rank 这里拿不到（报 "norm is not defined"），必须自己定义一个同规则的。
     const _normRank = (t) => String(t || '').trim().toLowerCase()
@@ -2622,7 +2163,7 @@ const api = {
   // ===== 图表：时间序列（给 Canvas 画图用）=====
   // metric: income | guard | sc | danmaku | sessions | fans
   // ===== 图表：主播横向对比 =====
-  // ===== 图表：按月（口径与「主播总览/月度直播」一致：外部数据 + 本地）=====
+  // ===== 图表：按月（口径与「主播总览/月度直播」一致：数据网 + 本地）=====
   // ===== 图表：按月主播对比 =====
   // ===== 报表：统一出图数据 =====
   // type: overview(全站流水) | rank(排行榜) | summary(下播总结)
@@ -2701,15 +2242,15 @@ const api = {
     return { total: list.length, changed: n, rows: list };
   },
 
-  // 服务状态（仅 Linux systemd 环境；本地部署返回空）
+  // 【2026-12-12】服务启动时间（管理员页面显示重启记录用）
   '/api/admin/services': () => {
-    if (process.platform !== 'linux') return { services: [], system_uptime_sec: 0 };
+    if (process.platform !== 'linux') return { services: ['danmaku-v2-web', 'danmaku-v2-recorder'].map(n => ({ name: n, active: 'unsupported', since: '', restarts: 0 })), system_uptime_sec: 0 };
     const { execSync } = require('child_process');
     const out = [];
     for (const svc of ['danmaku-v2-web', 'danmaku-v2-recorder']) {
       let active = 'unknown', since = '', restarts = '';
       try { active = execSync('systemctl is-active ' + svc, { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) { active = 'inactive'; }
-      try { since = execSync('systemctl show ' + svc + ' -p ActiveEnterTimestamp --value', { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) {}
+      try { since = (function (x) { var t = Date.parse(x); return isNaN(t) ? x : t; })(execSync('systemctl show ' + svc + ' -p ActiveEnterTimestamp --value', { encoding: 'utf8', timeout: 4000 }).trim()); } catch (e) {}
       try { restarts = execSync('systemctl show ' + svc + ' -p NRestarts --value', { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) {}
       out.push({ name: svc, active: active, since: since, restarts: Number(restarts) || 0 });
     }
@@ -2734,7 +2275,7 @@ const api = {
     const C_TEXT2 = 0, _ = 0;
 
     if (type === 'overview') {
-      // 外部口径：monthBoard（外部外部数据 + 本地录制）
+      // 斗虫口径：monthBoard（外部数据网 + 本地录制）
       // 注意 monthBoard 返回的金额字段是 revenue，不是 total
       let rows = [];
       try {
@@ -2768,7 +2309,7 @@ const api = {
       } catch (e) {
         console.error('[report/table overview]', e.message);
       }
-      if (union) rows = rows.filter(r => _unionMatch(r.group_name, union));
+      if (union) rows = rows.filter(r => (r.group_name || '') === union);
       // 【2026-12-11】原来汇总里没有 danmaku，表头「弹幕」永远是 0
       const sm = { revenue: 0, hours: 0, sessions: 0, gift: 0, guard: 0, sc: 0, hourly: 0, danmaku: 0, box_count: 0, box_profit: 0 };
       for (const r of rows) {
@@ -2815,8 +2356,8 @@ const api = {
           ' COALESCE(SUM(blind_box_profit),0) profit' +
           " FROM ext_session WHERE start_time>=? AND start_time<? AND blind_box_count>0 GROUP BY anchor_name, d"
         ).all(localStampStr(mFrom), localStampStr(mTo));
-        // 【2026-12-11】ext_session 里的 anchor_name 有两种写法（示例主播 / 示例主播、
-        // 示例主播 / 示例主播），必须归一化后再匹配，否则整个月的盲盒数据全丢。
+        // 【2026-12-11】ext_session 里的 anchor_name 有两种写法（某主播 / 某主播、
+        // 某主播 / 某主播），必须归一化后再匹配，否则整个月的盲盒数据全丢。
         const nrm = (t) => String(t || '').trim().toLowerCase()
           .replace(/[_\-\s]*(channel|official|offical)$/g, '')
           .replace(/[_\-\s]+$/g, '');
@@ -2867,7 +2408,7 @@ const api = {
 
       rows.sort((a, b) => (b.revenue || 0) - (a.revenue || 0));
       return {
-        type, title: union ? ((union === '__other__' ? '其他' : union) + ' 流水（月度）') : '月度总览 · 全站流水',
+        type, title: union ? (union + ' 流水（斗虫）') : '斗虫 · 全站流水',
         range: (yearAll ? (yearAll + ' 年') : month),
         // 【2026-12-11】把数据覆盖期提示放在「共 N 位主播有数据」后面
         subtitle: '共 ' + rows.length + ' 位主播有数据' + (function () {
@@ -2914,7 +2455,7 @@ const api = {
       const metric = q.get('metric') || 'income';
       let rows = [];
       try { rows = monthBoard(month); } catch (e) {}
-      if (union) rows = rows.filter(r => _unionMatch(r.group_name, union));
+      if (union) rows = rows.filter(r => (r.group_name || '') === union);
       const get = r => metric === 'danmaku' ? (r.danmaku || 0)
                      : metric === 'sessions' ? (r.sessions || 0)
                      : (r.total || r.revenue || 0);
@@ -2962,8 +2503,8 @@ const api = {
       " LEFT JOIN channel c ON c.uid=l.uid" +
       " WHERE l.status='ended' AND l.session_id NOT LIKE 'off-%' AND l.start_ms >= ?" +
       (_anchor ? " AND l.uid=" + _anchor : '') +
-      (_union === '__other__' ? " AND COALESCE(c.group_name,'')=''" : (_union ? " AND c.group_name=?" : '')) +
-      " ORDER BY l.start_ms DESC LIMIT 200").all(...(_union && _union !== '__other__' ? [_sessFrom, _union] : [_sessFrom]));
+      (_union ? " AND c.group_name=" + "'" + String(_union).replace(/'/g, "''") + "'" : '') +
+      " ORDER BY l.start_ms DESC LIMIT 200").all(_sessFrom);
     // 【按你的要求 2026-12-10】按日/按月 = 该时间范围内的【全部场次】，不再去重
     // byMod 只影响标签展示（按日显示 12/9，按月显示 2026-12）
     sessList = sessList.slice(0, 120);
@@ -3063,7 +2604,7 @@ const api = {
         const cnt = t === 2 ? Math.max(1, Number(e.count) || 1) : 1;
         let amt = pr * cnt;
         // 【2026-12-11】舰长去重：B站 每次开通会推两条事件（官方标价 + 真实价），
-        // 不去重会让流水曲线翻倍（实测 ￥…vs 报表 ￥…）。
+        // 不去重会让流水曲线翻倍（实测 ￥… vs 报表 ￥…）。
         // 规则和 lib/archive.js 一致：丢弃「开通了X长」这种纯固定文案的那条。
         if (t === 3 && /^开通了(舰长|提督|总督)$/.test(String(e.text || ''))) amt = 0;
         if (amt > 0) {
@@ -3302,7 +2843,7 @@ const api = {
     let uids = null;
     if (uid) uids = [uid];
     else if (union) {
-      uids = _unionUids(union);
+      uids = db.prepare('SELECT uid FROM channel WHERE COALESCE(group_name,\'\') = ?').all(union).map(function (r) { return r.uid; });
       if (!uids.length) uids = [-1];
     }
     const inSql = uids ? (' AND l.uid IN (' + uids.map(function () { return '?'; }).join(',') + ')') : '';
@@ -3402,9 +2943,9 @@ const api = {
 
     // 社团过滤：先把 uid 列表取出来，用参数绑定查
     let uidList = null;
-      if (union && !uid) {
+    if (union && !uid) {
       try {
-        uidList = _unionUids(union).map(Number);
+        uidList = db.prepare('SELECT uid FROM channel WHERE COALESCE(group_name, \'\') = ?').all(union).map(function (r) { return Number(r.uid); });
       } catch (e) { uidList = []; }
       if (!uidList.length) uidList = [-1];
     }
@@ -3471,7 +3012,7 @@ const api = {
     let uids = null;
     if (uid) uids = [uid];
     else if (union) {
-      uids = _unionUids(union);
+      uids = db.prepare('SELECT uid FROM channel WHERE COALESCE(group_name,\'\') = ?').all(union).map(function (r) { return r.uid; });
       if (!uids.length) uids = [-1];
     }
 
@@ -3533,8 +3074,8 @@ const api = {
       WHERE l.uid=? AND l.start_ms>=? AND l.start_ms<?
         -- 【2026-12-13 修】必须加切点过滤 ——
         --   原来这里不卡 CUTOVER，而 localMonthRows（全站页用）是卡的，
-        --   两边口径不一致导致同一个主播在两个页面收入不同（实测示例主播有差异）。
-        --   切点前的数据统一用外部数据源外部数据，本地录制那部分不准。
+        --   两边口径不一致导致同一个主播在两个页面收入不同（实测某主播差 ￥…）。
+        --   切点前的数据统一用斗虫网外部数据，本地录制那部分不准。
         AND l.start_ms >= ${CUTOVER_MS}
         -- 排除 off- 场次（下播期间的收礼容器）
         AND l.session_id NOT LIKE 'off-%'
@@ -3615,7 +3156,7 @@ const api = {
     // 【2026-12-13 修】补上「下播期间」的流水（off- 场次）
     //   下播后收到的礼物/舰长挂在 off-<uid>-<日期> 这个容器场次上。
     //   主查询为了「场次列表」把这些排除了，但金额必须计入总流水 ——
-    //   否则明细页会比全站页少算（实测示例主播 12 月少 ￥…）。
+    //   否则明细页会比全站页少算（实测某主播 12 月少 ￥…）。
     //   全站页（localMonthRows）是包含 off- 的，两边必须一致。
     try {
       const offRows = db.prepare(
@@ -3643,7 +3184,7 @@ const api = {
     //   有些主播整月没有真实直播场次，但下播期间仍收到舰长续费/礼物 ——
     //   这类人只有 external_stats（月表）里有数，本地一场都没有。
     //   不加这段的话，主播详情页会比「主播总览」少算（实测 12 月有 11 位，
-    //   合计约 ￥…，如 某主播 详情页 ￥…vs 总览 ￥…）。
+    //   合计约 ￥…，如 某主播 详情页 ￥… vs 总览 ￥…）。
     //   ⚠️ 只补「切点前」那部分（× preRatio），切点后的已经由本地 off- 覆盖，避免重复。
 
     // 【2026-12-13 新增】盲盒：盒数 + 观众盈亏，按切点合并外部 + 本地
@@ -3663,7 +3204,7 @@ const api = {
           const ph3 = ns3.map(() => '?').join(',');
           const exb = db.prepare(
             'SELECT COALESCE(SUM(blind_box_count),0) boxes, COALESCE(SUM(blind_box_profit),0) profit' +
-            ' FROM ext_session WHERE 1=1' +
+            ' FROM ext_session WHERE source IN (\'coni.top\',\'dc.yioio.top\')' +
             ' AND anchor_name IN (' + ph3 + ') AND start_time>=? AND start_time<?'
           ).get(...ns3, localStampStr(from), localStampStr(_exTo));
           sum.box_count += exb.boxes || 0;
@@ -3710,8 +3251,8 @@ const api = {
       sum.guard_3 = g ? (g.guard_3 || 0) : 0;   // 舰长
     } catch (e) { sum.guard_1 = sum.guard_2 = sum.guard_3 = 0; }
 
-    // 12 月之前：本地已归档，用外部数据源的场次表补
-    // 跨月/历史补数：本地缺的日期用外部数据源场次补（幂等，可重复执行）
+    // 12 月之前：本地已归档，用斗虫网的场次表补
+    // 跨月/历史补数：本地缺的日期用斗虫网场次补（幂等，可重复执行）
     {
       const ch2 = db.prepare('SELECT uname FROM channel WHERE uid=?').get(uid);
       const ns = ch2 ? nameVariants(ch2.uname) : [];
@@ -3719,13 +3260,13 @@ const api = {
         const covered = new Set();
         // 【2026-12-13 修】covered 也要卡切点 ——
         //   同 monthBoard 那个坑：如果切点前的本地场次把日期标成「已覆盖」，
-        //   外部数据源的外部数据就补不进来了，那几天会凭空消失。
+        //   斗虫网的外部数据就补不进来了，那几天会凭空消失。
         for (const x of db.prepare("SELECT DISTINCT date(start_ms/1000,'unixepoch','localtime') d FROM live_session WHERE uid=? AND start_ms>=? AND start_ms<? AND start_ms>=" + CUTOVER_MS + " AND session_id NOT LIKE 'off-%'").all(uid, from, to)) covered.add(x.d);
 
         const ph = ns.map(() => '?').join(',');
         const extQ = "SELECT start_time, end_time, title, duration_min, danmaku_count, " +
           "gift, guard, super_chat, total_revenue, avg_concurrency, max_concurrency " +
-          "FROM ext_session WHERE anchor_name IN (" + ph + ") " +
+          "FROM ext_session WHERE source IN ('coni.top','dc.yioio.top') AND anchor_name IN (" + ph + ") " +
           "AND start_time>=? AND start_time<? ORDER BY start_time";
         const ext = db.prepare(extQ).all(...ns, localStampStr(from), localStampStr(to));
 
@@ -3811,7 +3352,7 @@ const api = {
             //   这类主播本地只有 off- 收入、没有真实场次，月表明显更全，
             //   所以直接用月表整月值（不乘 preRatio），只补差额部分。
             // 【算法】月表值 = 最终应有值，用「差额补足」而不是「累加」，
-            //   否则会把已经算过的 off- 再加一遍（踩过：某主播 变成 ￥1,306 而非 ￥944）。
+            //   否则会把已经算过的 off- 再加一遍（踩过：某主播 变成 ￥… 而非 ￥…）。
             const target = Number(es.revenue) || 0;
             const gap = Math.max(0, target - (sum.total || 0));
             // 【条件】和 monthBoard 第 1200 行完全对齐：
@@ -3821,7 +3362,7 @@ const api = {
             // 【与 monthBoard 完全对齐】只看「本地真实直播时长」——
             //   外部场次（src='ext'）的时长不算，本月没有一场真正的本地直播才兜底。
             //   （踩过：某主播 外部 64 分钟、某主播 外部 421 分钟，
-            //     如果把它们算进「有真实直播」就永远不兜底，月表 ￥…/ ￥…用不上）
+            //     如果把它们算进「有真实直播」就永远不兜底，月表 ￥… / ￥… 用不上）
             const localRealMin = rows.filter(r => r.src !== 'ext').reduce((a, r) => a + (r.duration_min || 0), 0);
             if (gap > 0.01 && localRealMin === 0 && target > (sum.total || 0)) {
               sum.gift  = Math.max(sum.gift  || 0, Number(es.gift)       || 0);
@@ -4025,7 +3566,7 @@ const api = {
 
   // 每日场次统计（供主播日报的日期条用）
   // 【2026-12-13 修】金额口径原来不含下播期间收入（`NOT LIKE 'off-%'`），
-  //   与 /api/report/day 差 ￥…（实测 12-11：day=￥…/ days=￥…）。
+  //   与 /api/report/day 差 ￥…（实测 12-11：day=￥… / days=￥…）。
   //   现在拆成两个口径，一次查询同时给出：
   //     sessions / danmaku  —— 只算真实直播场次（off- 不是一场直播）
   //     revenue             —— **含** off- 的下播期间收入（真实收入，必须计入）
@@ -4394,7 +3935,7 @@ const api = {
       ORDER BY total DESC`).all(...params);
 
     // ===== 统一层拦截 =====
-    // 判断这次查询覆盖的月份；只要落在 2026-12 之前，就用外部数据源
+    // 判断这次查询覆盖的月份；只要落在 2026-12 之前，就用斗虫网
     let qFrom = 0, qTo = 0;
     if (month) {
       const [y, m] = month.split('-').map(Number);
@@ -4425,7 +3966,7 @@ const api = {
       //   本月「本地真实直播时长为 0」的主播（只有下播收入/纯外部数据），
       //   月表一定更全，用月表值替换。
       //   不加这段的话，流水总览会比主播总览少算（实测 12 月少 ￥…，
-      //   某主播 ￥398.5 vs ￥1,267.6、某主播 ￥0.3 vs ￥138.3）。
+      //   某主播 ￥… vs ￥…、某主播 ￥… vs ￥…）。
       try {
         const mm = (q.get('month') || '').replace('-', '');
         if (mm) {
@@ -4528,8 +4069,8 @@ const api = {
           const { buildDetail } = require('./lib/sessiondetail');
           const det = buildDetail(db, id);
           // 【2026-12-10】v2 分支原来不返回 delta，导致详情页「关注净增/舰队净增」恒为 —。
-          // 关注净增：fans_daily 快照对比 → 退回外部数据 delta_fans_count
-          // 上舰人数：dm_session_stat.guard_cap → 热区 dm_hot 计数 → 外部数据 delta_guard_1+2+3
+          // 关注净增：fans_daily 快照对比 → 退回数据网 delta_fans_count
+          // 上舰人数：dm_session_stat.guard_cap → 热区 dm_hot 计数 → 数据网 delta_guard_1+2+3
           let delta = { fans: null, fansSrc: null, fansNow: null, guardNew: null, guardNewSrc: null };
           try {
             const day = toLocalDay(row.start_ms);
@@ -4551,7 +4092,7 @@ const api = {
                 if (n2 > 0) { delta.guardNew = n2; delta.guardNewSrc = 'hot'; }
               }
             }
-            // 外部数据兜底
+            // 数据网兜底
             if (delta.fans == null || delta.guardNew == null) {
               const p2 = n => String(n).padStart(2, '0');
               const fmt = d2 => d2.getFullYear() + '-' + p2(d2.getMonth() + 1) + '-' + p2(d2.getDate()) + ' ' +
@@ -4620,7 +4161,7 @@ const api = {
 
   // ===== 弹幕回放（按场次分页加载）=====
 
-  // ===== 主播总览榜（外部数据源风格）=====
+  // ===== 主播总览榜（斗虫网风格）=====
   '/api/board': (q) => {
     const month = q.get('month') || localMonth();
     const union = q.get('union') || '';
@@ -4650,7 +4191,7 @@ const api = {
       r.danmaku_total = r.danmaku;
       r.fans_count = r.fans;
 
-      // 弹幕分层/集中度：只有本地有，外部数据源月份留空
+      // 弹幕分层/集中度：只有本地有，斗虫网月份留空
       if (!ext) {
         const st = getDmStat(r.uid, month);
         Object.assign(r, st);
@@ -4705,7 +4246,7 @@ const api = {
     // 【2026-12-13 新增】当前舰长 / 提督 / 总督数
     //   来源：fans_daily 的 guard_1/2/3（每天采集一次的快照）
     //   字段含义（以 guard_member.level 为权威）：guard_1=总督、guard_2=提督、guard_3=舰长
-    //   ⚠️ 个别主播某天会采集失败（实测示例主播 12-08~12-10 只有 505，前后都是 2040 左右），
+    //   ⚠️ 个别主播某天会采集失败（实测某主播 12-08~12-10 只有 505，前后都是 2040 左右），
     //      所以比对前一天，暴跌 >40% 就标记 guard_stale=1，前端加个小提示。
     try {
       const gMap = new Map();
@@ -4747,8 +4288,9 @@ const api = {
     const out = {
       month, prevMonth: prevM, union, rows, total: rows.length,
       dataSource: ext ? 'ext' : 'local',
+      extSource: 'dc.yioio.top',
       note: ext
-        ? '数据来自外部历史数据'
+        ? '数据来自斗虫网（本站 2026-12-07 起才有完整录制）'
         : '数据来自本站录制'
     };
     cacheSet(ck, { t: Date.now(), v: out });
@@ -4780,7 +4322,7 @@ const api = {
 
     const out = {};
 
-    // 场次日历 = 本地录制 ∪ 外部数据源（12-07 之前本地已归档，只剩外部数据源）
+    // 场次日历 = 本地录制 ∪ 斗虫网（12-07 之前本地已归档，只剩斗虫网）
     // 合并后前端日期选择器才能选到更早的月份
     const dayMap = new Map();   // 'YYYY-MM-DD' -> {local, ext}
     try {
@@ -4791,14 +4333,14 @@ const api = {
     } catch (e) {}
     try {
       for (const x of db.prepare(`SELECT date(start_time) d, COUNT(*) n
-        FROM ext_session GROUP BY d`).all()) {
+        FROM ext_session WHERE source IN ('coni.top','dc.yioio.top') GROUP BY d`).all()) {
         const cur = dayMap.get(x.d);
         if (cur) cur.ext = x.n;
         else dayMap.set(x.d, { d: x.d, n: 0, ext: x.n });
       }
     } catch (e) {}
 
-    // 只保留有数据的日子（本地或外部数据源任意一边有）
+    // 只保留有数据的日子（本地或斗虫网任意一边有）
     const merged = [...dayMap.values()].filter(x => x.n > 0 || x.ext > 0)
       .sort((a, b) => a.d < b.d ? -1 : 1);
 
@@ -4831,13 +4373,13 @@ const api = {
       out.sc = { min: r.length ? r[0].d : null, max: r.length ? r[r.length-1].d : null, days: r };
     } catch (e) { out.sc = { min:null, max:null, days:[] }; }
 
-    // 5) 盲盒：本地 + 外部数据源（外部数据源有 blind_box_count 的场次）
+    // 5) 盲盒：本地 + 斗虫网（斗虫网有 blind_box_count 的场次）
     try {
       const m2 = new Map();
       for (const x of db.prepare(`SELECT date(ts_ms/1000,'unixepoch','localtime') d, COUNT(*) n
         FROM blind_box GROUP BY d`).all()) m2.set(x.d, { d: x.d, n: x.n, ext: 0 });
       for (const x of db.prepare(`SELECT date(start_time) d, COUNT(*) n FROM ext_session
-        WHERE blind_box_count>0 GROUP BY d`).all()) {
+        WHERE source IN ('coni.top','dc.yioio.top') AND blind_box_count>0 GROUP BY d`).all()) {
         const cur2 = m2.get(x.d);
         if (cur2) cur2.ext = x.n; else m2.set(x.d, { d: x.d, n: 0, ext: x.n });
       }
@@ -4937,7 +4479,7 @@ const api = {
       return a;
     }, { sessions: 0, minutes: 0, danmaku: 0, revenue: 0, gift: 0, guard: 0, sc: 0, boxes: 0, box_profit: 0, fansDelta: 0 });
 
-    return { roomId, uid, days, ext, extMonthly, sum };
+    return { roomId, uid, days, ext, extMonthly, sum, source: 'coni.top' };
   },
 
   // 给 channel 表补 room_id 映射（供前端查外部历史用）
@@ -5078,7 +4620,7 @@ const api = {
     // 明细只显示本地 -192，而顶部汇总显示 -3457，两者对不上。
     // 现在改成：先把外部名字解析成 uid（含别名），再按 uid 合并。
 
-    // 名字 → uid 映射（带别名：示例主播/示例主播、示例主播/示例主播 这类外部数据与本地的差异）
+    // 名字 → uid 映射（带别名：某主播/某主播、某主播/某主播 这类数据网与本地的差异）
     const nameToUid = new Map();
     for (const c of db.prepare('SELECT uid, uname FROM channel').all()) {
       if (!c.uname) continue;
@@ -5518,7 +5060,7 @@ const api = {
       if (uid > 0) list = list.filter(r => Number(r.uid) === uid);
       if (!list.length) continue;
 
-      // 把 全部主播的月度数据汇总成一行
+      // 把 79 个主播的月度数据汇总成一行
       let sessions = 0, minutes = 0, danmaku = 0, interaction = 0, payers = 0;
       let gift = 0, guard = 0, sc = 0, revenue = 0, activeDays = 0;
       for (const r of list) {
@@ -5544,7 +5086,7 @@ const api = {
         interaction: Math.round(interaction),
         payers,
         // 【2026-12-12】不要在累加中间取整：79 位主播 × 4 个金额字段，
-        // 每项 round 一次会累计出 ￥…的假误差（实测与 monthly-all 对不上）。
+        // 每项 round 一次会累计出 ￥… 的假误差（实测与 monthly-all 对不上）。
         // 只在最终输出时取两位。
         gift, guard, sc, revenue
       });
@@ -5594,7 +5136,7 @@ const api = {
         ${uid ? 'AND l.uid=' + uid : ''}
       GROUP BY d`).all(Math.max(mStart, CUTOVER_MS), mEnd);
 
-    // 外部数据源（12-07 之前）
+    // 斗虫网（12-07 之前）
     let extRows = [];
     if (mStart < CUTOVER_MS) {
       const aliases = uid ? db.prepare('SELECT uname FROM channel WHERE uid=?').get(uid) : null;
@@ -5618,7 +5160,7 @@ const api = {
     return res;
   },
 
-  // 月度直播页：一次性返回所有主播的当月汇总（避免前端发 全部主播请求）
+  // 月度直播页：一次性返回所有主播的当月汇总（避免前端发 79 个请求）
   '/api/report/monthly-all': (q) => {
     const month = q.get('month') || localMonth();
     const ck3 = 'mall:' + month;
@@ -6200,12 +5742,14 @@ const server = http.createServer((req, res) => {
   handleRequest(req, res);
 });
 
+
+
 // ===== 直播间管理（可视化）=====
 function _setupCfgPath() { return process.env.CONFIG || path.join(__dirname, 'config.json'); }
 function _setupReadCfg() { return JSON.parse(fs.readFileSync(_setupCfgPath(), 'utf8').replace(/^\uFEFF/, '')); }
 function _setupWriteCfg(cfg) { const p = _setupCfgPath(); const tmp = p + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2)); fs.renameSync(tmp, p); }
 // 把 config.json 的频道（名字/room_id/分组）写进 channel 表。
-// explicitUid 指定时连空分组也写（用于 /setup 改分组/清空分组）；启动同步时只写非空分组，不误清库里已有分组。
+// explicitUid 指定时连空分组也写（用于 /admin 改分组/清空分组）；启动同步时只写非空分组，不误清库里已有分组。
 function _syncConfigChannelsToDb(explicitUid) {
   try {
     const cfg = _setupReadCfg();
@@ -6236,15 +5780,16 @@ async function _handleSetupApi(req, res, p) {
   if (!_setupAllowed(req)) return json(res, { error: 'forbidden' }, 403, req);
   const bili = require('./lib/bili');
   try {
-    if (req.method === 'GET' && p === '/api/setup/channels') {
+    if (req.method === 'GET' && p === '/api/admin/channels') {
       const cfg = _setupReadCfg();
       const live = {};
       const hid = {};
       try { for (const r of db.prepare('SELECT uid, is_living, hidden FROM channel').all()) { live[Number(r.uid)] = r.is_living ? 1 : 0; hid[Number(r.uid)] = r.hidden ? 1 : 0; } } catch (e) {}
       const channels = (cfg.channels || []).map(c => ({ uid: c.uid, room_id: c.room_id, uname: c.uname, group: c.group || '', living: live[Number(c.uid)] || 0, hidden: hid[Number(c.uid)] || 0 }));
+      try { const seen = new Set(channels.map(c => Number(c.uid))); for (const r of db.prepare('SELECT uid, room_id, uname, group_name, hidden FROM channel').all()) { const u = Number(r.uid); if (!seen.has(u)) channels.push({ uid: u, room_id: r.room_id, uname: r.uname, group: r.group_name || '', living: live[u] || 0, hidden: hid[u] || 0, notInConfig: true }); } } catch (e) {}
       return json(res, { channels, config: _setupCfgPath() }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/channels/add') {
+    if (req.method === 'POST' && p === '/api/admin/channels/add') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       let rid = Number(body.room_id) || 0;
       let uid = Number(body.uid) || 0;
@@ -6268,6 +5813,9 @@ async function _handleSetupApi(req, res, p) {
         } catch (e) {}
       }
       if (!uid) return json(res, { error: '查询不到这个直播间的 uid，请手动填写 uid' }, 400, req);
+      if (!faceUrl && rid > 0) {
+        try { const base2 = await bili.batchRoomBase([rid]); const x2 = base2[String(rid)]; if (x2) faceUrl = String(x2.face || x2.face_url || '').trim(); } catch (e) {}
+      }
       const cfg = _setupReadCfg();
       cfg.channels = Array.isArray(cfg.channels) ? cfg.channels : [];
       if (cfg.channels.some(c => Number(c.uid) === uid || Number(c.room_id) === rid)) return json(res, { error: '这个直播间已经在名单里了' }, 409, req);
@@ -6284,25 +5832,28 @@ async function _handleSetupApi(req, res, p) {
       }
       return json(res, { ok: true, channel: item }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/channels/delete') {
+    if (req.method === 'POST' && p === '/api/admin/channels/delete') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const uid = Number(body.uid) || 0;
       const cfg = _setupReadCfg();
       const before = (cfg.channels || []).length;
       cfg.channels = (cfg.channels || []).filter(c => Number(c.uid) !== uid);
-      if (cfg.channels.length === before) return json(res, { error: '没有找到这个主播' }, 404, req);
+      if (cfg.channels.length === before) {
+        try { const row = db.prepare('SELECT uid FROM channel WHERE uid=?').get(uid); if (row) { db.prepare('UPDATE channel SET hidden=1 WHERE uid=?').run(uid); return json(res, { ok: true, removed: 0, dbOnly: true }, 200, req); } } catch (e) {}
+        return json(res, { error: '没有找到这个主播' }, 404, req);
+      }
       _setupWriteCfg(cfg);
       loadConfigMap();
       // 从名单删除 = 不再录制，同时从网站隐藏（历史数据保留）
       try { db.prepare('UPDATE channel SET hidden=1 WHERE uid=?').run(uid); } catch (e) {}
       return json(res, { ok: true, removed: before - cfg.channels.length }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/channels/update') {
+    if (req.method === 'POST' && p === '/api/admin/channels/update') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const uid = Number(body.uid) || 0;
       const cfg = _setupReadCfg();
       const c = (cfg.channels || []).find(x => Number(x.uid) === uid);
-      if (!c) return json(res, { error: '没有找到这个主播' }, 404, req);
+      if (!c) { if (body.hidden !== undefined && body.uname === undefined && body.group === undefined && body.room_id === undefined) { try { const row = db.prepare('SELECT uid FROM channel WHERE uid=?').get(uid); if (!row) return json(res, { error: '没有找到这个主播' }, 404, req); db.prepare('UPDATE channel SET hidden=? WHERE uid=?').run(Number(body.hidden) ? 1 : 0, uid); return json(res, { ok: true, channel: { uid, hidden: Number(body.hidden) ? 1 : 0 }, dbOnly: true }, 200, req); } catch (e) { return json(res, { error: e.message }, 500, req); } } return json(res, { error: '没有找到这个主播' }, 404, req); }
       if (body.uname !== undefined) c.uname = String(body.uname || '').trim();
       if (body.group !== undefined) c.group = String(body.group || '').trim();
       if (body.room_id !== undefined) { const rid2 = Number(body.room_id) || 0; if (!(rid2 > 0)) return json(res, { error: 'room_id 必须是正整数' }, 400, req); c.room_id = rid2; }
@@ -6313,13 +5864,13 @@ async function _handleSetupApi(req, res, p) {
       return json(res, { ok: true, channel: c }, 200, req);
     }
     // ===== 分组管理 =====
-    if (req.method === 'GET' && p === '/api/setup/groups') {
+    if (req.method === 'GET' && p === '/api/admin/groups') {
       const cfg = _setupReadCfg();
       const cnt = {};
       for (const c of (cfg.channels || [])) { const g = String(c.group || '').trim(); if (g) cnt[g] = (cnt[g] || 0) + 1; }
       return json(res, { groups: Object.keys(cnt).map(g => ({ name: g, n: cnt[g] })).sort((a, b) => b.n - a.n), groupOrder: Array.isArray(cfg.groupOrder) ? cfg.groupOrder : [] }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/groups/rename') {
+    if (req.method === 'POST' && p === '/api/admin/groups/rename') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const from = String(body.from || '').trim(), to = String(body.to || '').trim();
       if (!from || !to) return json(res, { error: '原分组和新分组都不能为空' }, 400, req);
@@ -6332,7 +5883,7 @@ async function _handleSetupApi(req, res, p) {
       loadConfigMap(); loadOpenCfg();
       return json(res, { ok: true }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/groups/delete') {
+    if (req.method === 'POST' && p === '/api/admin/groups/delete') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const name = String(body.name || '').trim();
       if (!name) return json(res, { error: '分组名不能为空' }, 400, req);
@@ -6345,7 +5896,7 @@ async function _handleSetupApi(req, res, p) {
       loadConfigMap(); loadOpenCfg();
       return json(res, { ok: true, cleared: n }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/groups/order') {
+    if (req.method === 'POST' && p === '/api/admin/groups/order') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const cfg = _setupReadCfg();
       if (body.order !== undefined) {
@@ -6356,11 +5907,11 @@ async function _handleSetupApi(req, res, p) {
       return json(res, { ok: true, groupOrder: cfg.groupOrder }, 200, req);
     }
     // ===== 配置可视化编辑 =====
-    if (req.method === 'GET' && p === '/api/setup/config') {
+    if (req.method === 'GET' && p === '/api/admin/config') {
       const cfg = _setupReadCfg();
       return json(res, { path: _setupCfgPath(), groupOrder: cfg.groupOrder || [], nameAlias: cfg.nameAlias || {}, snapshotLiveSec: cfg.snapshotLiveSec ?? 180, snapshotIdleSec: cfg.snapshotIdleSec ?? 600, port: cfg.port ?? '', host: cfg.host ?? '' }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/config') {
+    if (req.method === 'POST' && p === '/api/admin/config') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const cfg = _setupReadCfg();
       if (body.groupOrder !== undefined) {
@@ -6378,7 +5929,7 @@ async function _handleSetupApi(req, res, p) {
       return json(res, { ok: true, restartNeeded: body.port !== undefined || body.host !== undefined }, 200, req);
     }
     // ===== 数据备份 / 下载 =====
-    if (req.method === 'GET' && p === '/api/setup/avatars') {
+    if (req.method === 'GET' && p === '/api/admin/avatars') {
       try {
         const dA = path.join(__dirname, '..', 'data', 'avatars');
         const files = fs.existsSync(dA) ? fs.readdirSync(dA).filter(f => f.endsWith('.img')) : [];
@@ -6388,11 +5939,11 @@ async function _handleSetupApi(req, res, p) {
         return json(res, { cached: files.length, total, bytes, last, dir: dA }, 200, req);
       } catch (e) { return json(res, { error: e.message }, 500, req); }
     }
-    if (req.method === 'POST' && p === '/api/setup/avatars/refresh') {
+    if (req.method === 'POST' && p === '/api/admin/avatars/refresh') {
       try { const sp = require('child_process').spawn(process.execPath, [path.join(__dirname, '..', 'tools', '运维', 'refresh-avatars.js')], { cwd: path.join(__dirname, '..'), detached: true, stdio: 'ignore' }); sp.unref(); return json(res, { ok: true }, 200, req); }
       catch (e) { return json(res, { error: e.message }, 500, req); }
     }
-    if (req.method === 'GET' && p === '/api/setup/backups') {
+    if (req.method === 'GET' && p === '/api/admin/backups') {
       const appDir = path.join(__dirname, 'backups');
       const rootDir = path.join(__dirname, '..', 'backups');
       const bkRoot = path.join(__dirname, '..', 'backup');
@@ -6409,7 +5960,7 @@ async function _handleSetupApi(req, res, p) {
       files.sort((x, y) => y.mtime - x.mtime);
       return json(res, { dirs, files }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/backups/create') {
+    if (req.method === 'POST' && p === '/api/admin/backups/create') {
       const dir = path.join(__dirname, 'backups');
       try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
       const d = new Date(), p2 = n => String(n).padStart(2, '0');
@@ -6419,7 +5970,7 @@ async function _handleSetupApi(req, res, p) {
       let bytes = 0; try { bytes = fs.statSync(file).size; } catch (e) {}
       return json(res, { ok: true, name, bytes }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/backups/delete') {
+    if (req.method === 'POST' && p === '/api/admin/backups/delete') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const name = String(body.name || '');
       if (!/^[A-Za-z0-9_.\-]+\.db(\.gz)?$/i.test(name) || path.basename(name) !== name) return json(res, { error: '文件名不合法' }, 400, req);
@@ -6429,7 +5980,7 @@ async function _handleSetupApi(req, res, p) {
       try { fs.unlinkSync(file); } catch (e) { return json(res, { error: '删除失败: ' + e.message }, 500, req); }
       return json(res, { ok: true }, 200, req);
     }
-    if (req.method === 'GET' && p === '/api/setup/backups/download') {
+    if (req.method === 'GET' && p === '/api/admin/backups/download') {
       const u0 = new URL(req.url, 'http://x');
       const name = u0.searchParams.get('name') || '';
       if (!/^[A-Za-z0-9_.\-]+\.db(\.gz)?$/i.test(name) || path.basename(name) !== name) return json(res, { error: '文件名不合法' }, 400, req);
@@ -6441,7 +5992,7 @@ async function _handleSetupApi(req, res, p) {
       return;
     }
     // ===== 数据维护 =====
-    if (req.method === 'GET' && p === '/api/setup/data-info') {
+    if (req.method === 'GET' && p === '/api/admin/data-info') {
       const g = (sql) => { try { return db.prepare(sql).get() || {}; } catch (e) { return {}; } };
       const s = g('SELECT COUNT(*) n, MIN(start_ms) mn, MAX(start_ms) mx FROM live_session');
       const e2 = g("SELECT COUNT(*) n FROM live_session WHERE status='ended'");
@@ -6452,7 +6003,26 @@ async function _handleSetupApi(req, res, p) {
       try { walBytes = fs.statSync((process.env.DB_PATH || path.join(__dirname, '..', 'data', 'v2.db')) + '-wal').size; } catch (e) {}
       return json(res, { sessions: s.n || 0, first_ms: s.mn || 0, last_ms: s.mx || 0, ended: e2.n || 0, living: l2.n || 0, channels: ch.n || 0, hiddenChannels: ch.h || 0, dbBytes, walBytes }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/maintenance') {
+    if (req.method === 'POST' && p === '/api/admin/repair') {
+      const body = JSON.parse((await _setupBody(req)) || '{}');
+      const tool = String(body.tool || '');
+      const tools = {
+        'daily-agg': { script: 'tools/数据修复/run-daily-agg.js', log: 'daily-agg.log' },
+        'pay-user': { script: 'tools/数据修复/build-pay-user.js', log: 'build-pay-user.log' }
+      };
+      const cfg = tools[tool];
+      if (!cfg) return json(res, { error: '未知工具' }, 400, req);
+      try {
+        const cp = require('child_process');
+        const root = path.join(__dirname, '..');
+        const logFile = path.join(root, 'logs', cfg.log);
+        const shellCmd = 'cd ' + JSON.stringify(root) + ' && nohup ' + JSON.stringify(process.execPath) + ' ' + JSON.stringify(cfg.script) + ' >> ' + JSON.stringify(logFile) + ' 2>&1 &';
+        const ch = cp.spawn('sh', ['-c', shellCmd], { detached: true, stdio: 'ignore' });
+        ch.unref();
+        return json(res, { ok: true, tool, log: 'logs/' + cfg.log }, 200, req);
+      } catch (e) { return json(res, { error: e.message }, 500, req); }
+    }
+    if (req.method === 'POST' && p === '/api/admin/maintenance') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const action = String(body.action || '');
       if (action === 'wal-checkpoint') {
@@ -6467,9 +6037,9 @@ async function _handleSetupApi(req, res, p) {
       return json(res, { error: '未知操作' }, 400, req);
     }
     // ===== 一键重启 / 停止（全部或单独：web / recorder）=====
-    // POST /api/setup/services/{all|web|recorder}/{restart|stop}（兼容旧路径 /services/restart|stop = all）
-    if (req.method === 'POST' && p.startsWith('/api/setup/services/')) {
-      const seg = p.slice('/api/setup/services/'.length).split('/').filter(Boolean);
+    // POST /api/admin/services/{all|web|recorder}/{restart|stop}（兼容旧路径 /services/restart|stop = all）
+    if (req.method === 'POST' && p.startsWith('/api/admin/services/')) {
+      const seg = p.slice('/api/admin/services/'.length).split('/').filter(Boolean);
       let target = 'all', act = seg[0] || '';
       if (seg.length >= 2) { target = seg[0]; act = seg[1]; }
       if (!['all', 'web', 'recorder'].includes(target)) return json(res, { error: '未知目标' }, 400, req);
@@ -6503,10 +6073,10 @@ async function _handleSetupApi(req, res, p) {
       }
       return json(res, { ok: true, target, action: act }, 200, req);
     }
-    if (req.method === 'GET' && p === '/api/setup/admin-key') {
+    if (req.method === 'GET' && p === '/api/admin/admin-key') {
       return json(res, { set: !!ADMIN_KEY, local: _isLocalDirect(req), file: ADMIN_KEY_FILE }, 200, req);
     }
-    if (req.method === 'POST' && p === '/api/setup/admin-key') {
+    if (req.method === 'POST' && p === '/api/admin/admin-key') {
       const body = JSON.parse((await _setupBody(req)) || '{}');
       const k = String(body.key || '').trim();
       if (k.length < 6) return json(res, { error: '口令至少 6 位' }, 400, req);
@@ -6515,7 +6085,7 @@ async function _handleSetupApi(req, res, p) {
       ADMIN_SESSIONS.clear();
       return json(res, { ok: true }, 200, req);
     }
-    if (req.method === 'GET' && p === '/api/setup/status') {
+    if (req.method === 'GET' && p === '/api/admin/status') {
       const out = { mem: process.memoryUsage(), uptime: process.uptime(), node: process.version, platform: process.platform };
       try { out.dbBytes = fs.statSync(process.env.DB_PATH || path.join(__dirname, '..', 'data', 'v2.db')).size; } catch (e) {}
       try { out.walBytes = fs.statSync((process.env.DB_PATH || path.join(__dirname, '..', 'data', 'v2.db')) + '-wal').size; } catch (e) {}
@@ -6529,7 +6099,7 @@ async function _handleSetupApi(req, res, p) {
       try { out.recent = db.prepare('SELECT session_id, uid, start_ms, end_ms, duration_min, total_income, danmaku_count FROM live_session WHERE status=? ORDER BY end_ms DESC LIMIT 10').all('ended'); } catch (e) { out.recent = []; }
       return json(res, out, 200, req);
     }
-    if (req.method === 'GET' && p === '/api/setup/logs') {
+    if (req.method === 'GET' && p === '/api/admin/logs') {
       const u0 = new URL(req.url, 'http://x');
       const src = u0.searchParams.get('src') || 'web';
       const n = Math.min(2000, Math.max(10, Number(u0.searchParams.get('n')) || 200));
@@ -6542,8 +6112,8 @@ async function _handleSetupApi(req, res, p) {
         candidates = [];
         try { const ff = fs.readdirSync(logsDir).filter(x => /^access-.*\.log$/.test(x)).sort(); if (ff.length) candidates.push(path.join(logsDir, ff[ff.length - 1])); } catch (e) {}
       }
-      else if (src === 'health') candidates = [path.join(logsDir, 'health.log'), path.join(appDataDir, 'health.log')];
-      else if (src === 'storage') candidates = [path.join(logsDir, 'storage-stat.log'), path.join(appDataDir, 'storage-stat.log')];
+      else if (src === 'daily-agg') candidates = [path.join(logsDir, 'daily-agg.log')];
+      else if (src === 'pay-user') candidates = [path.join(logsDir, 'build-pay-user.log')];
       else candidates = [path.join(logsDir, 'web.log'), path.join(appDataDir, 'web.log')];
       let file = candidates[0] || '';
       for (const c of candidates) { if (fs.existsSync(c)) { file = c; break; } }
@@ -6552,14 +6122,14 @@ async function _handleSetupApi(req, res, p) {
         return json(res, { src, file: path.basename(file), rows: buf.slice(-n) }, 200, req);
       } catch (e) { return json(res, { src, file: file ? path.basename(file) : '', rows: [], note: '该日志还没有生成（' + (file ? path.basename(file) : '未知文件') + ' 不存在）' }, 200, req); }
     }
-    if (req.method === 'GET' && p === '/api/setup/services') {
+    if (req.method === 'GET' && p === '/api/admin/services') {
       const out = [];
       if (process.platform === 'linux') {
         const { execSync } = require('child_process');
         for (const svc of ['danmaku-v2-web', 'danmaku-v2-recorder']) {
           let active = 'unknown', since = '', restarts = '';
           try { active = execSync('systemctl is-active ' + svc, { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) { active = 'inactive'; }
-          try { since = execSync('systemctl show ' + svc + ' -p ActiveEnterTimestamp --value', { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) {}
+          try { since = (function (x) { var t = Date.parse(x); return isNaN(t) ? x : t; })(execSync('systemctl show ' + svc + ' -p ActiveEnterTimestamp --value', { encoding: 'utf8', timeout: 4000 }).trim()); } catch (e) {}
           try { restarts = execSync('systemctl show ' + svc + ' -p NRestarts --value', { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) {}
           out.push({ name: svc, active, since, restarts: Number(restarts) || 0 });
         }
@@ -6574,9 +6144,49 @@ async function _handleSetupApi(req, res, p) {
   }
 }
 
+_syncConfigChannelsToDb();
+// ===== 主站慢接口缓存（2026-12-18）=====
+(function () {
+  const _sf = api['/api/report/session-full'];
+  if (typeof _sf === 'function') {
+    const SF = new Map();
+    api['/api/report/session-full'] = (q) => {
+      const sid = q.get('sid') || '';
+      if (!sid) return _sf(q);
+      const hit = SF.get(sid);
+      if (hit && Date.now() - hit.t < 60000) return hit.v;
+      const v = _sf(q);
+      if (v && !v.error) { if (SF.size > 300) SF.delete(SF.keys().next().value); SF.set(sid, { t: Date.now(), v }); }
+      return v;
+    };
+  }
+  const _sc = api['/api/session/sc'];
+  if (typeof _sc === 'function') {
+    const SC = new Map();
+    api['/api/session/sc'] = (q) => {
+      const k = (q.get('id') || '') + '|' + (q.get('limit') || '200');
+      if (!q.get('id')) return _sc(q);
+      const hit = SC.get(k);
+      if (hit && Date.now() - hit.t < 60000) return hit.v;
+      const v = _sc(q);
+      if (Array.isArray(v) && v.length < 2000) { if (SC.size > 300) SC.delete(SC.keys().next().value); SC.set(k, { t: Date.now(), v }); }
+      return v;
+    };
+  }
+  const _fr = api['/api/freshness'];
+  if (typeof _fr === 'function') {
+    let frHit = null;
+    api['/api/freshness'] = (q) => {
+      if (frHit && Date.now() - frHit.t < 30000) return frHit.v;
+      const v = _fr(q); frHit = { t: Date.now(), v }; return v;
+    };
+  }
+})();
+
 function handleRequest(req, res) {
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname;
+
 
   // 预检请求
   if (req.method === 'OPTIONS') {
@@ -6634,7 +6244,7 @@ function handleRequest(req, res) {
     }
 
     // 未登录 → 登录页
-    if (!adminAuthed(req) && !_isLocalDirect(req)) {
+    if (!adminAuthed(req)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(adminLoginPage(''));
     }
@@ -6642,7 +6252,7 @@ function handleRequest(req, res) {
     // 已登录 → 面板
     if (p === '/admin' || p === '/admin/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(adminPage());
+      try { return res.end(fs.readFileSync(path.join(__dirname, 'public', 'admin.html'), 'utf8')); } catch (e) { res.writeHead(500); return res.end('admin.html 缺失'); }
     }
 
     // 管理 API
@@ -6670,23 +6280,30 @@ function handleRequest(req, res) {
       return res.end(JSON.stringify({ total: list.length, changed: n, rows: list }));
     }
 
-    // 服务状态与启动时间（systemd 环境；其它平台返回空）
+    // 【2026-12-12】服务状态与启动时间
     if (p === '/admin/api/services-status') {
+      // 【2026-12-12】加 60 秒缓存：sudo journalctl 每个服务约 0.5~2 秒，4 个服务累计会拖慢页面
       const NOW = Date.now();
       if (global._svcCache && NOW - global._svcCache.t < 60000) {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify(global._svcCache.d));
       }
+      if (process.platform !== 'linux') {
+        const payload = { services: ['danmaku-v2-web', 'danmaku-v2-recorder'].map(n => ({ name: n, active: 'unsupported', since: '', restarts: 0, history: [] })), system_uptime_sec: 0, note: '仅 Linux 支持 systemd 状态' };
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify(payload));
+      }
+      const { execSync } = require('child_process');
+      // 【2026-12-12】重启历史来自 cron 生成的 restarts.json（服务内 sudo journalctl 会卡死）
+      let RH = {};
+      try { RH = (JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'logs', 'restarts.json'), 'utf8')).services) || {}; } catch (e) { RH = {}; }
       const out = [];
-      if (process.platform === 'linux') {
-        const { execSync } = require('child_process');
-        for (const svc of ['danmaku-v2-web', 'danmaku-v2-recorder']) {
-          let active = 'unknown', since = '', restarts = '';
-          try { active = execSync('systemctl is-active ' + svc, { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) { active = 'inactive'; }
-          try { since = execSync('systemctl show ' + svc + ' -p ActiveEnterTimestamp --value', { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) {}
-          try { restarts = execSync('systemctl show ' + svc + ' -p NRestarts --value', { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) {}
-          out.push({ name: svc, active, since, restarts: Number(restarts) || 0, history: [] });
-        }
+      for (const svc of ['danmaku-v2-web', 'danmaku-v2-recorder']) {
+        let active = 'unknown', since = '', restarts = '';
+        try { active = execSync('systemctl is-active ' + svc, { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) { active = 'inactive'; }
+        try { since = (function (x) { var t = Date.parse(x); return isNaN(t) ? x : t; })(execSync('systemctl show ' + svc + ' -p ActiveEnterTimestamp --value', { encoding: 'utf8', timeout: 4000 }).trim()); } catch (e) {}
+        try { restarts = execSync('systemctl show ' + svc + ' -p NRestarts --value', { encoding: 'utf8', timeout: 4000 }).trim(); } catch (e) {}
+        out.push({ name: svc, active: active, since: since, restarts: Number(restarts) || 0, history: RH[svc] || [] });
       }
       let uptime = '';
       try { uptime = require('fs').readFileSync('/proc/uptime', 'utf8').split(' ')[0]; } catch (e) {}
@@ -6696,11 +6313,12 @@ function handleRequest(req, res) {
       return res.end(JSON.stringify(payload));
     }
 
-    if (p === '/admin/api/visitors') {
+if (p === '/admin/api/visitors') {
       try { return json(res, api['/api/stats/visitors'](u2.searchParams), 200, req); }
       catch (e) { return json(res, { error: e.message }, 500, req); }
     }
     // 【2026-12-10】最近 24 小时访问曲线（按小时聚合）
+
     // 【2026-12-11】积压体检：三个后台任务的待处理量，管理后台顶部显示
     if (p === '/admin/api/backlog') {
       const out = { ok: true, items: [] };
@@ -6831,6 +6449,7 @@ function handleRequest(req, res) {
     }
     if (p === '/admin/api/sysmon') {
       // [2026-12-14] 系统监控：磁盘 / 内存 / 网络 / 负载 / 进程
+      if (process.platform !== 'linux') return json(res, { at: Date.now(), platform: process.platform, note: '仅 Linux 支持系统监控' }, 200, req);
       const { execSync } = require('child_process');
       const sh = (cmd) => { try { return execSync(cmd, { encoding: 'utf8', timeout: 3000 }).trim(); } catch (e) { return ''; } };
       const out = { at: Date.now() };
@@ -6982,15 +6601,8 @@ function handleRequest(req, res) {
   }
 
   // ===== 直播间管理（可视化）=====
-  if (p === '/setup' || p === '/setup/') {
-    if (!_setupAllowed(req)) { res.writeHead(302, { Location: '/admin' }); return res.end(); }
-    try {
-      const html = fs.readFileSync(path.join(__dirname, 'public', 'setup.html'), 'utf8');
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(html);
-    } catch (e) { res.writeHead(500); return res.end('setup.html 缺失'); }
-  }
-  if (p.startsWith('/api/setup/')) { _handleSetupApi(req, res, p).catch(e => { try { json(res, { error: e.message }, 500, req); } catch (x) {} }); return; }
+  if (p === '/setup' || p === '/setup/') { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<meta charset="utf-8"><p>页面已合并到 <a href="/admin">/admin</a></p>'); }
+  if (p.startsWith('/api/admin/')) { _handleSetupApi(req, res, p).catch(e => { try { json(res, { error: e.message }, 500, req); } catch (x) {} }); return; }
 
   // ===== 访问闸门 =====
   // ACCESS_MODE=local 时只允许本机/内网；key 模式要口令
@@ -7006,11 +6618,21 @@ function handleRequest(req, res) {
     if (!/^\d+$/.test(uidA)) { res.writeHead(404); return res.end(); }
     const fsa = require('fs'), pa = require('path');
     const fpA = pa.join(__dirname, '..', 'data', 'avatars', uidA + '.img');
-    try {
-      const st = fsa.statSync(fpA);
-      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
-      fsa.createReadStream(fpA).pipe(res);
-    } catch (e) { res.writeHead(404); res.end('no avatar'); }
+    const sendAva = () => { try { const st = fsa.statSync(fpA); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }); fsa.createReadStream(fpA).pipe(res); return true; } catch (e) { return false; } };
+    if (sendAva()) return;
+    (async () => {
+      let u = '';
+      try { const row = db.prepare('SELECT face_url, room_id FROM channel WHERE uid=?').get(Number(uidA)); if (row) { u = String(row.face_url || '').trim(); if (!/^https?:/i.test(u) && row.room_id) { try { const b2 = require('./lib/bili'); const m2 = await b2.batchRoomBase([Number(row.room_id)]); const x2 = m2[String(row.room_id)]; if (x2) { const fu = String(x2.face || x2.face_url || '').trim(); if (fu) { u = fu; try { db.prepare('UPDATE channel SET face_url=? WHERE uid=?').run(fu, Number(uidA)); } catch (e) {} } } } catch (e) {} } } } catch (e) {}
+      if (!/^https?:/i.test(u)) { try { res.writeHead(404); res.end('no avatar'); } catch (e) {} return; }
+      const mod = u.startsWith('https:') ? require('https') : require('http');
+      const rq = mod.get(u, { headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.bilibili.com/' }, timeout: 10000 }, (r) => {
+        if (r.statusCode !== 200) { r.resume(); try { res.writeHead(404); res.end('no avatar'); } catch (e) {} return; }
+        const chunks = []; r.on('data', c => chunks.push(c));
+        r.on('end', () => { try { const buf = Buffer.concat(chunks); fsa.mkdirSync(pa.dirname(fpA), { recursive: true }); fsa.writeFileSync(fpA, buf); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }); res.end(buf); } catch (e) { try { res.writeHead(404); res.end('no avatar'); } catch (e2) {} } });
+      });
+      rq.on('error', () => { try { res.writeHead(404); res.end('no avatar'); } catch (e) {} });
+      rq.on('timeout', () => rq.destroy());
+    })();
     return;
   }
 
@@ -7097,17 +6719,21 @@ function handleRequest(req, res) {
 
     if (acceptGzip && compressible && data.length > 1024) {
       const zlib = require('zlib');
+      let stGz = null; try { stGz = fs.statSync(fp); } catch (e) {}
+      const ck = fp + '|' + (stGz ? stGz.mtimeMs : 0) + '|' + data.length;
+      if (!global.__staticGzCache) global.__staticGzCache = new Map();
+      const sendGz = (gz) => { headers['Content-Encoding'] = 'gzip'; headers['Content-Length'] = gz.length; headers['Vary'] = 'Accept-Encoding'; res.writeHead(200, headers); res.end(gz); };
+      const cgz = global.__staticGzCache.get(ck);
+      if (cgz) return sendGz(cgz);
       zlib.gzip(data, { level: 6 }, (e2, gz) => {
-        if (e2) {   // 压缩失败就发明文
+        if (e2) {
           headers['Content-Length'] = data.length;
           res.writeHead(200, headers);
           return res.end(data);
         }
-        headers['Content-Encoding'] = 'gzip';
-        headers['Content-Length'] = gz.length;
-        headers['Vary'] = 'Accept-Encoding';
-        res.writeHead(200, headers);
-        res.end(gz);
+        if (global.__staticGzCache.size > 60) global.__staticGzCache.clear();
+        global.__staticGzCache.set(ck, gz);
+        sendGz(gz);
       });
       return;
     }
@@ -7191,8 +6817,8 @@ server.headersTimeout   = 35000;    // 35 秒内必须发完请求头
 server.requestTimeout   = 60000;    // 60 秒内必须收完整个请求
 server.keepAliveTimeout = 30000;    // 空闲 keep-alive 连接 30 秒关闭
 server.timeout          = 120000;   // 兜底 socket 超时
-server.listen(PORT, HOST, () => {
-  console.log(`http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}`);
+server.listen(PORT, () => {
+  console.log(`http://127.0.0.1:${PORT}`);
   cleanLogs(true);   // 启动时先清一遍
   // ⚠️ 2026-12-09 故障后临时禁用预热
   // 原因：删掉 idx_dm_ts / idx_danmaku_ts 后，warmUserCache 的 ts_ms 范围查询

@@ -1,4 +1,6 @@
-# API 接口速查
+# API
+
+> 说明：`/avatar/<uid>` 支持懒缓存（缓存缺失时按数据库 `face_url` 或房间信息下载并写入 `data/avatars/`）；`/api/channels`、`/api/admin/*`、`/admin/api/*` 返回 `Cache-Control: no-store`。 接口速查
 
 
 > 以 `app/server.js` 源码为准；接口可能随版本增加。所有返回均为 JSON（`/avatar/<uid>` 为图片）。
@@ -64,7 +66,7 @@
 | GET | `/api/report/days` | 有数据的日期列表（日报日期条用） |
 | GET | `/api/report/table` | 报表页数据（`?type=&month=&union=&metric=&sid=`） |
 | GET | `/api/report/yearly` | 年度汇总（`?year=&uid=`） |
-| GET | `/api/report/session-full` | 单场完整报表数据（`?sid=`，下播总结/QQ 推送用） |
+| GET | `/api/report/session-full` | 单场完整报表数据（`?sid=`，下播总结/报表用） |
 
 ## 用户搜索与明细
 
@@ -118,20 +120,20 @@
 ### 通用鉴权 / 缓存 / 错误 /
 
 - 公开页面接口默认无鉴权（私有化部署建议只监听 127.0.0.1；对外时通过 `HOST`、反向代理、管理口令控制）；
-- 管理接口 `/admin/api/*` 需先 POST `/admin/login` 拿 `admin_sess` 会话；`/api/setup/*` 需本机直连或同一管理会话；管理口令保存在 `app/admin.key`（`/setup` 页面可改）；
+- 管理接口 `/admin/api/*` 需先 POST `/admin/login` 拿 `admin_sess` 会话；`/api/admin/*` 需本机直连或同一管理会话；管理口令保存在 `app/admin.key`（`/admin` 页面可改）；
 - 隐藏主播（`channel.hidden=1`）不会出现在频道列表与统计结果中，但历史数据保留；
 - 缓存：`/api/liveboard` 5 秒、`/api/session/detail` 15 秒、`/api/report/monthly` 30 秒、`/api/danmaku` 1.5 秒；多数接口带 ETag/304，>1KB 响应支持 gzip；
 - 错误统一为 `{ "error": "说明" }` + 4xx/5xx 状态码；慢接口（>300ms）会记录到 `logs/slow.log`。
 
 ## 管理接口
 
-- `GET /setup`：频道/分组/配置/备份/体检/日志/服务管理页；本机访问免登录，远程需要管理口令（登录 `/admin`）。
-- `/api/setup/*`：管理页使用的接口（频道增删改、分组、配置、备份列表/创建/下载/删除、数据概况、维护 WAL checkpoint/清缓存、日志、服务状态与重启、管理员口令、头像缓存查询/刷新等）。调用方需本机直连或已登录管理会话。
+- `GET /admin`：频道/分组/配置/备份/体检/日志/服务管理页；访问需要管理口令（先登录 `/admin`，口令存于 `app/admin.key`）。
+- `/api/admin/*`：管理页使用的接口（频道增删改、分组、配置、备份列表/创建/下载/删除、数据概况、维护 WAL checkpoint/清缓存、日志、服务状态与重启、管理员口令、头像缓存查询/刷新等）。调用方需本机直连或已登录管理会话。
 - `/admin`：原管理后台（访客统计、意见、系统监控、服务状态、运行日志）；`/admin/api/*` 仅管理会话可访问。
 
 ## 附：全量接口清单（从 `app/server.js` 整理）
 
-> 下列为源码中的路由键（公开页面接口默认 GET；`/api/setup/*` 为管理页的 GET/POST 接口，需本机直连或管理会话；`/admin/api/*` 需 `/admin` 登录会话）。新增接口后以源码为准。
+> 下列为源码中的路由键（公开页面接口默认 GET；`/api/admin/*` 为管理页的 GET/POST 接口，需本机直连或管理会话；`/admin/api/*` 需 `/admin` 登录会话）。新增接口后以源码为准。
 
 ### 公开接口（`/api/*`）
 
@@ -193,24 +195,24 @@
 - `/api/session/replay`
 - `/api/session/sc`
 - `/api/sessions-detail`
-- `/api/setup/admin-key`
-- `/api/setup/avatars`
-- `/api/setup/avatars/refresh`
-- `/api/setup/backups`
-- `/api/setup/backups/create`
-- `/api/setup/backups/delete`
-- `/api/setup/backups/download`
-- `/api/setup/channels`
-- `/api/setup/channels/add`
-- `/api/setup/channels/delete`
-- `/api/setup/channels/update`
-- `/api/setup/config`
-- `/api/setup/data-info`
-- `/api/setup/groups`
-- `/api/setup/logs`
-- `/api/setup/maintenance`
-- `/api/setup/services`
-- `/api/setup/status`
+- `/api/admin/admin-key`
+- `/api/admin/avatars`
+- `/api/admin/avatars/refresh`
+- `/api/admin/backups`
+- `/api/admin/backups/create`
+- `/api/admin/backups/delete`
+- `/api/admin/backups/download`
+- `/api/admin/channels`
+- `/api/admin/channels/add`
+- `/api/admin/channels/delete`
+- `/api/admin/channels/update`
+- `/api/admin/config`
+- `/api/admin/data-info`
+- `/api/admin/groups`
+- `/api/admin/logs`
+- `/api/admin/maintenance`
+- `/api/admin/services`
+- `/api/admin/status`
 - `/api/stats`
 - `/api/stats/live-trend`
 - `/api/stats/visitor-detail`
@@ -224,29 +226,29 @@
 - `/api/user/sessions-detail`
 - `/api/years`
 
-### 管理页接口（`/api/setup/*`）
+### 管理页接口（`/api/admin/*`）
 
-- `/api/setup/admin-key`
-- `/api/setup/avatars`
-- `/api/setup/avatars/refresh`
-- `/api/setup/backups`
-- `/api/setup/backups/create`
-- `/api/setup/backups/delete`
-- `/api/setup/backups/download`
-- `/api/setup/channels`
-- `/api/setup/channels/add`
-- `/api/setup/channels/delete`
-- `/api/setup/channels/update`
-- `/api/setup/config`
-- `/api/setup/data-info`
-- `/api/setup/groups`
-- `/api/setup/groups/delete`
-- `/api/setup/groups/order`
-- `/api/setup/groups/rename`
-- `/api/setup/logs`
-- `/api/setup/maintenance`
-- `/api/setup/services`
-- `/api/setup/status`
+- `/api/admin/admin-key`
+- `/api/admin/avatars`
+- `/api/admin/avatars/refresh`
+- `/api/admin/backups`
+- `/api/admin/backups/create`
+- `/api/admin/backups/delete`
+- `/api/admin/backups/download`
+- `/api/admin/channels`
+- `/api/admin/channels/add`
+- `/api/admin/channels/delete`
+- `/api/admin/channels/update`
+- `/api/admin/config`
+- `/api/admin/data-info`
+- `/api/admin/groups`
+- `/api/admin/groups/delete`
+- `/api/admin/groups/order`
+- `/api/admin/groups/rename`
+- `/api/admin/logs`
+- `/api/admin/maintenance`
+- `/api/admin/services`
+- `/api/admin/status`
 
 ### 管理后台接口（`/admin/api/*`）
 

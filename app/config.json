@@ -1,12 +1,5 @@
 {
-  "channels": [
-    {
-      "uid": 10000001,
-      "room_id": 20000001,
-      "uname": "示例主播A",
-      "group": "示例分组"
-    }
-  ],
+  "channels": [],
   "snapshotLiveSec": 180,
   "snapshotIdleSec": 600
 }

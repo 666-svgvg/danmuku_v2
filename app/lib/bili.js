@@ -282,7 +282,7 @@ async function guardInfo(roomId, uid, opts) {
       }
     }
 
-    const totalPages = Math.ceil(total / 10);
+    const totalPages = Math.ceil(Math.max(0, total - top3.length) / 10);
     capped = pages < totalPages;
 
     return { total, g1, g2, g3, pages, totalPages, capped, top3: top3.length, members };
