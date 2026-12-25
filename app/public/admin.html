@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>管理后台</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{background:#0f1115;color:#dfe4ea;font-family:system-ui,-apple-system,sans-serif;margin:0;padding:24px}
+h1{font-size:20px;margin:0 0 6px}h2{font-size:14px;color:#8b95a5;margin:20px 0 10px}
+a{color:#6aa9ff;text-decoration:none}.muted{color:#5a6472;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+th{text-align:left;color:#7c8aa0;font-weight:500;padding:6px 8px;border-bottom:1px solid #1e232c;font-size:12px}
+td{padding:6px 8px;border-bottom:1px solid #15191f;vertical-align:top}
+input,select,button,textarea{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #2a3240;background:#161a20;color:#dfe4ea}
+button{cursor:pointer}button:hover{border-color:#6aa9ff}
+button.mini{padding:2px 8px;font-size:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8b95a5}
+.live{color:#7ee787}.off{color:#7c8aa0}.hid{color:#e0a458}
+#msg{margin-top:12px;font-size:13px;min-height:18px}
+.tabs{display:flex;gap:6px;margin:14px 0 6px;border-bottom:1px solid #1e232c;flex-wrap:wrap}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:none}
+.tabs button.on{background:#1a2028;border-color:#2a3240;color:#fff}
+.panel{display:none}.panel.on{display:block}
+pre{white-space:pre-wrap;word-break:break-all;background:#12161c;padding:12px;border-radius:8px;max-height:520px;overflow:auto;font-size:12px}
+.cards{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.card{background:#161a20;border:1px solid #222833;border-radius:8px;padding:10px 14px;min-width:120px}
+.card .k{font-size:11px;color:#7c8aa0}.card .v{font-size:18px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:8px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.m-panel{margin-top:4px}#p-overview .card,#p-monitor .card,#p-visitors .card,#p-feedback .card{min-width:120px}.m-tabs{display:none} body.light{background:#cfd6de;color:#1b232d}body.light h1,body.light h2{color:#0f1720}body.light td{color:#334155;border-color:#bcc7d4}body.light th{color:#475569;border-color:#bcc7d4}body.light input,body.light select,body.light button,body.light textarea{background:#e3e8ee;color:#111;border-color:#aab5c3}body.light .card,body.light pre{background:#e1e6ed;border-color:#b9c4d1}body.light .muted{color:#4b5563}body.light a{color:#1d4ed8}body.light .tabs button{color:#475569}body.light .tabs button.on{background:#e1e6ed;color:#0f172a;border-color:#b9c4d1}.tabs button.on{font-weight:600;box-shadow:inset 0 -2px 0 #6aa9ff}body.light #p-svc td[style*="background"]{background:#dde3ea!important}</style><style id="admin-pro-theme">
+body{--bg:#0b0e12;--panel:#141b23;--panel2:#0f151c;--line:#223040;--txt:#e8eef6;--muted:#8b99ab;--accent:#5aa9ff;--accent-soft:rgba(90,169,255,.12);background:radial-gradient(1200px 600px at 15% -10%,rgba(90,169,255,.08),transparent 60%),var(--bg);color:var(--txt);max-width:1440px;margin:0 auto;padding:30px 36px 64px;line-height:1.55}
+body.light{--bg:#d6dce4;--panel:#e9edf2;--panel2:#dfe5ec;--line:#b3bfcd;--txt:#1a2430;--muted:#4d5b6c;--accent:#2563eb;--accent-soft:rgba(37,99,235,.1);background:var(--bg);color:var(--txt)}
+h1{font-size:25px;font-weight:650;letter-spacing:.01em;margin-bottom:14px}
+h2{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.06em;margin:28px 0 12px;border-bottom:1px solid var(--line);padding-bottom:8px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.muted{color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+th{color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:8px 10px;border-bottom:1px solid rgba(128,150,175,.14);vertical-align:top}
+tr:hover td{background:var(--accent-soft)}
+input,select,button,textarea{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 11px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+button{cursor:pointer;transition:background .15s,border-color .15s,transform .05s}button:hover{background:var(--panel);border-color:var(--accent)}button:active{transform:translateY(1px)}button.mini{padding:3px 9px;font-size:11.5px;border-radius:6px}
+.tabs{position:sticky;top:0;z-index:50;display:flex;gap:4px;flex-wrap:wrap;margin:18px 0 8px;padding:8px 0 0;background:linear-gradient(180deg,var(--bg) 70%,transparent);border-bottom:1px solid var(--line)}
+.tabs button{background:transparent;border:1px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;color:var(--muted);padding:9px 15px;font-size:13px}
+.tabs button:hover{background:var(--accent-soft);color:var(--txt);border-color:transparent}
+.tabs button.on{background:var(--panel);color:var(--txt);border-color:var(--line);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
+.panel{display:none}.panel.on{display:block;animation:fadein .16s ease}@keyframes fadein{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:12px}
+.card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:130px;box-shadow:0 1px 0 rgba(255,255,255,.03),0 10px 24px rgba(0,0,0,.16)}
+.card .k{font-size:11px;color:var(--muted);letter-spacing:.04em;margin-bottom:5px}.card .v{font-size:21px;font-weight:650;letter-spacing:-.01em;color:var(--txt)}
+pre{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:12px;line-height:1.55}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+body.light #p-monitor span[style*="color:#7ee787"]{color:#15803d!important}
+body.light #p-monitor span[style*="color:#e0a458"]{color:#a16207!important}
+body.light #p-monitor span[style*="color:#f1528f"]{color:#be123c!important}
+body.light .live{color:#15803d!important}body.light .off{color:#475569!important}body.light .hid{color:#a16207!important}
+body.light .card{box-shadow:0 1px 0 rgba(255,255,255,.5),0 6px 18px rgba(30,50,80,.1)}
+@media(max-width:800px){body{padding:10px!important}.tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:6px}.tabs button{flex:0 0 auto}table{display:block;overflow-x:auto;white-space:nowrap;max-width:100%}.row{gap:6px}h1{flex-wrap:wrap;gap:8px!important}h1 #themeBtn{margin-left:0!important}}</style>
+<style id="admin-mobile-overflow-fix">
+@media (max-width:800px){
+  /* 分组排序的 420px 内联宽输入在 375/390 下会把整页撑宽（innerWidth 变 454）。 */
+  #p-groups .row .field{flex:1 1 100%;min-width:0;max-width:100%}
+  #grpOrder{width:100%!important;max-width:100%!important;box-sizing:border-box}
+  /* 配置页 nameAlias 的 width:min(720px,96%) 是 content-box，加内边距后溢出栏宽 10px。 */
+  #p-cfg textarea{box-sizing:border-box;max-width:100%!important}
+}
+</style>
+</head><body>
+<h1 style="display:flex;align-items:center;gap:12px">管理后台 <span style="font-size:12px;font-weight:400"><a href="/">返回主站首页 →</a></span><span id="lastRefresh" class="muted" style="font-size:11px;font-weight:400"></span><span id="verTag" class="muted" style="font-size:11px;font-weight:400"></span> <button id="themeBtn" class="mini" style="margin-left:auto" onclick="window.__toggleTheme()">切换亮/暗</button><span style="font-size:12px;font-weight:400;color:#8b95a5;cursor:pointer" onclick="fetch('/admin/logout',{method:'POST'}).then(()=>location.href='/admin')">退出</span></h1>
+<div class="tabs">
+  <button data-p="overview" class="on">概览</button>
+  <button data-p="visitors">访客明细</button>
+  <button data-p="feedback">意见反馈</button>
+  <button data-p="chan">频道管理</button>
+  <button data-p="groups">分组管理</button>
+  <button data-p="cfg">配置</button>
+  <button data-p="backup">备份与维护</button>
+  <button data-p="monitor">体检</button>
+  <button data-p="stat">系统状态</button>
+  <button data-p="logs">运行日志</button>
+  <button data-p="svc">服务状态</button>
+</div>
+
+<div id="p-overview" class="panel on"></div>
+<div id="p-visitors" class="panel"></div>
+<div id="p-feedback" class="panel"></div>
+<div id="app" style="display:none"></div>
+
+<div id="p-chan" class="panel">
+<h2>添加直播间</h2>
+<div class="row">
+  <label class="field">直播间号 room_id（uid/room_id 填一个即可）<input id="rid" placeholder="例如 12345678"></label>
+  <label class="field">主播 uid（可代替 room_id）<input id="uid" placeholder="例如 12345678"></label>
+  <label class="field">名字（可选）<input id="uname" placeholder="留空自动查"></label>
+  <label class="field">分组（可选）<input id="group" placeholder="如 VirtuaReal"></label>
+  <button id="add" title="把新的主播加进监控名单（填 uid 或房间号）。什么时候用：要新录一个主播时。保存后录制器热加载，不用重启">添加</button>
+</div>
+<div class="muted" style="margin-top:6px">分组会立即同步到网站的分类筛选。</div>
+<h2>当前名单</h2>
+<div class="row" style="margin:8px 0"><input id="chanSearch" placeholder="搜索 uid / 名字 / 房间号" style="min-width:220px"><select id="chanFilter"><option value="all">全部状态</option><option value="live">在播</option><option value="hidden">已隐藏</option><option value="paused">已停止录制</option><option value="offline">离线</option></select><button id="chanRefresh">刷新频道</button><span id="chanCount" class="muted"></span></div>
+<div class="row" style="margin:0 0 8px"><label class="muted"><input type="checkbox" id="chanPickAll"> 全选筛选结果</label><select id="chanBulkOp"><option value="hide">隐藏</option><option value="show">显示</option><option value="pause">停止录制</option><option value="resume">恢复录制</option></select><button id="chanBulkRun" title="对上面勾选的频道执行左侧选中的操作（隐藏 / 显示 / 停止录制 / 恢复录制）。什么时候用：要一次改很多个频道时">执行批量操作</button><button id="chanBulkClear" title="取消所有勾选（不改任何数据）">清空选择</button></div>
+<table><thead><tr><th><input type="checkbox" id="chanHeadAll" onclick="document.getElementById('chanPickAll').click()"></th><th>uid</th><th>room_id</th><th>名字</th><th>分组</th><th>状态</th><th>操作</th></tr></thead>
+<tbody id="tb"></tbody></table>
+<div class="muted" style="margin-top:6px">「隐藏」= 网站不显示，但仍继续录制；「停止录制」= 暂停该频道实时采集，不隐藏、不放回列表；「删除」= 从名单和频道记录中移除，不再录制，历史场次/弹幕/收入保留。</div>
+<h2>远程管理口令</h2>
+<div class="row">
+  <label class="field">新口令（至少 6 位）<input id="admpw" type="password" placeholder="远程访问 /admin、/admin 时用"></label>
+  <button id="admpwBtn" title="修改管理后台的登录口令。什么时候用：想换口令时；保存后要用新口令重新登录">保存口令</button>
+</div>
+<div class="muted" id="admpwHint">本机（127.0.0.1）访问免登录；局域网其他设备或公网访问需要输入这个口令登录 /admin。口令保存在 app/admin.key。</div>
+</div>
+
+<div id="p-groups" class="panel">
+<h2>分组列表</h2>
+<table><thead><tr><th>分组</th><th>人数</th><th>操作</th></tr></thead><tbody id="grpBody"></tbody></table>
+<h2>分组排序（groupOrder，从前往后）</h2>
+<div class="row"><label class="field">用英文逗号分隔分组名<input id="grpOrder" style="width:420px" placeholder="分组A,分组B"></label><button id="grpOrderSave" title="保存分组的显示顺序（只是排序，不改分组内容）。什么时候用：调整页面分组顺序后">保存排序</button></div>
+<div class="muted" style="margin-top:6px">没写进排序的分组按名字排在后面。</div>
+</div>
+
+<div id="p-cfg" class="panel">
+<div class="muted" id="cfgPath"></div>
+<div class="row" style="margin-top:10px">
+  <label class="field">快照间隔-在播（秒）<input id="cfgLive" type="number" min="1" style="width:120px"></label>
+  <label class="field">快照间隔-空闲（秒）<input id="cfgIdle" type="number" min="1" style="width:120px"></label>
+  <label class="field">网站端口 port（留空=默认8788）<input id="cfgPort" style="width:140px"></label>
+  <label class="field">监听地址 host（留空=127.0.0.1）<input id="cfgHost" style="width:160px" placeholder="公网服务填 0.0.0.0"></label>
+</div>
+<div style="margin-top:10px"><label class="field">nameAlias（外部数据主播名映射，JSON 对象，可留空 {}）<br><textarea id="cfgAlias" style="width:min(720px,96%);height:110px;font-family:monospace">{}</textarea></label></div>
+<div class="row" style="margin-top:10px"><button id="cfgSave" title="保存 config.json 里的配置（快照间隔 / 端口 / 监听地址 / nameAlias 等）。什么时候用：改了上面任一项后。注意：改端口/监听地址要重启网站才生效">保存配置</button></div>
+<div class="muted" style="margin-top:6px">端口/监听地址改动需要重启网站进程才生效（录制器无需动）。</div>
+<h2 style="margin-top:24px">首页顶部提示文案（.data-note）</h2>
+<div class="row">
+  <label class="field" for="homeNoteText">首页顶部显示的文字
+    <input id="homeNoteText" type="text" maxlength="80" autocomplete="off" style="width:min(560px,80vw)" placeholder="留空 = 首页不显示这条备注">
+  </label>
+  <button id="homeNoteSave" type="button" title="保存首页顶部那句备注；留空 = 不显示。什么时候用：想改/去掉首页顶部提示时">保存文案</button>
+  <span id="homeNoteState" class="muted" role="status" aria-live="polite"></span>
+</div>
+<div class="muted" style="margin-top:6px">保存后首页刷新即生效；留空 = 首页不显示这条备注。配置只按纯文本显示，不会当作 HTML。</div>
+</div>
+
+<div id="p-backup" class="panel">
+<h2>数据概况</h2>
+<div class="cards" id="dataCards"></div>
+<div class="row">
+  <button id="bkCreate" title="用 VACUUM INTO 拷一份完整数据库到 app/backups/（只读，不改数据；大库要几十秒）。什么时候用：升级/改结构/手动清理前，先备一份">立即备份数据库</button>
+  <button id="maintWal" title="PRAGMA wal_checkpoint(TRUNCATE)：把 -wal 合并回主库并收缩（只整理，不删数据）。什么时候用：发现 v2.db-wal 很大时">WAL 检查点并收缩</button>
+  <button id="maintCache" title="清掉接口结果的内存缓存（不删数据，下次请求会重新算）。什么时候用：页面数字刚改完没变 / 怀疑缓存过期时">清空接口缓存</button>
+</div>
+<h2>备份文件（app/backups）</h2>
+<table><thead><tr><th>文件名</th><th>大小</th><th>时间</th><th>操作</th></tr></thead><tbody id="bkBody"></tbody></table>
+<div class="muted" id="bkDir" style="margin-top:4px"></div>
+<h2>数据修复工具</h2>
+<div class="row">
+  <button id="repairAgg" title="后台重跑日报聚合脚本 run-daily-agg（补算缺失/改错的日聚合，不重启服务）。什么时候用：日报数字不对或某天缺数据时">重跑日报聚合（run-daily-agg）</button>
+  <button id="repairPayUser" title="后台补算付费用户脚本 build-pay-user（不重启服务）。什么时候用：付费用户数缺失或怀疑没算全时">补算付费用户（build-pay-user）</button>
+</div>
+<div class="muted">点击后后台执行（服务器上 node 脚本），不重启服务；日志写入 logs/daily-agg.log / logs/build-pay-user.log。</div>
+</div>
+
+<div id="p-monitor" class="panel">
+<h2>积压体检</h2><div id="monBacklog" class="muted">加载中…</div>
+<h2>数据缺口（dm_gap）</h2><div id="monGaps" class="muted">加载中…</div>
+<h2>漏录列表（dm_missed）</h2><div id="monMissed" class="muted">加载中…</div>
+<h2>存储概况</h2><div id="monStorage" class="muted">加载中…</div>
+</div>
+
+<div id="p-stat" class="panel">
+<div class="cards" id="statCards"></div>
+<h2>头像缓存</h2>
+<div class="row"><span id="avaInfo" class="muted">加载中…</span><button class="mini" id="avaRefresh" title="把所有主播头像重新抓一遍（会发外网请求，慢）。什么时候用：头像不显示 / 主播换头像后">全部刷新</button></div>
+<h2>正在录制</h2><table><thead><tr><th>场次</th><th>主播</th><th>标题</th><th>开播时间</th></tr></thead><tbody id="sbLive"></tbody></table>
+<h2>最近结束的场次</h2><table><thead><tr><th>场次</th><th>UID</th><th>开始</th><th>结束</th><th>分钟</th><th>收入</th><th>弹幕</th></tr></thead><tbody id="sbRecent"></tbody></table>
+</div>
+
+<div id="p-logs" class="panel">
+<div class="row"><label class="field">日志源<select id="logSrc"><option value="web">web.log</option><option value="split-consumer">split-consumer.log（split 消费者）</option><option value="split-collector">split-collector.log（split 采集器）</option><option value="rec">rec.log（旧单 main 录制器）</option><option value="health">health.log</option><option value="access">access（最新）</option><option value="storage">storage-stat.log</option><option value="alert">alert.log</option><option value="missed">missed.log</option><option value="pusher">pusher.log</option><option value="backup">backup.log</option><option value="daily-agg">daily-agg.log</option><option value="audit">管理员操作审计</option></select></label><label class="field">行数<input id="logN" value="200" style="width:80px"></label><label class="field">关键词<input id="logFilter" placeholder="筛选当前日志"></label><button id="logLoad" title="按当前选的日志源/行数/关键词重新读日志">刷新</button><button id="logDownload" title="把当前显示的日志存成 .txt 文件">下载当前日志</button></div>
+<pre id="logOut">点「刷新」加载</pre>
+</div>
+
+<div id="p-svc" class="panel">
+<div class="row" id="svcCtl">
+  <button class="mini" data-svc="all" data-act="restart" title="重启 网站 + 消费者（分离模式下 collector 不动，采集不中断）。什么时候用：改了 web/consumer 代码后">全部：重启</button>
+  <button class="mini" data-svc="all" data-act="stop" title="关闭 网站 + 消费者（停了不会自动拉起，要手动开）。什么时候用：维护 / 停站时">全部：关闭</button>
+  <button class="mini" data-svc="web" data-act="restart" title="只重启网站进程（几秒；管理页要重新登录）。什么时候用：改了 server.js / 前端页面后">网站：重启</button>
+  <button class="mini" data-svc="web" data-act="stop" title="只关闭网站（录制器不受影响）。什么时候用：临时停站">网站：关闭</button>
+  <button class="mini" data-svc="recorder" data-act="restart" title="分离模式下 = 重启 danmaku-split-consumer（从 raw_frame 游标追平，不丢数据）；旧单架构 = 重启 danmaku-v2-recorder（会断流重新认证）。什么时候用：改了消费/解析逻辑后">录制器：重启</button>
+  <button class="mini" data-svc="recorder" data-act="stop" title="关闭 消费者/录制器（停了不会自动拉起，要手动开）。什么时候用：停录/维护时">录制器：关闭</button>
+  <button class="mini" id="svcCollectorHandover" style="display:none" title="零断线交接：起一个新 collector 逐房接管，旧 collector 自己退。什么时候用：改了 collector 代码 / 要重启 collector 时（不要 systemctl restart collector —— 会断 81 条 WS、4–5 分钟没数据）">collector：零断线交接</button>
+</div>
+<div class="muted" id="svcCtlNote" style="margin:6px 0 10px">服务控制：正在读取当前拓扑与重启影响…</div>
+<table><thead><tr><th>服务</th><th>状态</th><th>PID</th><th>启动时间</th><th>重启次数</th></tr></thead><tbody id="svcBody"></tbody></table>
+<div class="muted" id="svcHint"></div>
+<div id="rawHealth" style="margin-top:12px"></div>
+</div>
+
+<div id="msg"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]})}
+function msg(t,kind){var el=document.getElementById('msg'); if(!el)return; var txt=String(t||''); el.textContent=txt; el.setAttribute('role','status'); el.setAttribute('aria-live','polite'); var bad=kind==='err'||/失败|错误|异常/.test(txt); el.style.color=bad?'#f1528f':(kind==='ok'||/成功|完成|已(删除|隐藏|恢复|停止|保存|发送)/.test(txt)?'#7ee787':''); if(txt) console.log('[admin] '+txt); }
+document.addEventListener('click',function(ev){ var b=ev.target&&ev.target.closest?ev.target.closest('button'):null; window.__adminClickBtn=(b&&!b.closest('.tabs')&&b.id!=='themeBtn'&&!b.hasAttribute('onclick'))?b:null; },true);
+async function api(p,body){
+  var _b=window.__adminClickBtn; if(_b&&_b.isConnected&&!_b.disabled){ _b.disabled=true; _b.dataset.busy='1'; }
+  try{
+    const r=await fetch(p,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+    const j=await r.json().catch(()=>({error:'bad response'}));
+    if(!r.ok||j.error) throw new Error(j.error||('HTTP '+r.status));
+    return j;
+  } finally { if(_b&&_b.isConnected&&_b.dataset.busy){ setTimeout(function(){ _b.disabled=false; delete _b.dataset.busy; },0); } if(_b===window.__adminClickBtn) window.__adminClickBtn=null; }
+}
+function fmtSize(n){ n=Number(n)||0; return n>1048576 ? (n/1048576).toFixed(1)+' MB' : (n/1024).toFixed(1)+' KB'; }
+function fmtT(ms){ if(!ms) return '-'; const d=new Date(ms); return d.toLocaleString('zh-CN',{hour12:false}); }
+document.querySelectorAll('.tabs button').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('on'));
+    document.getElementById('p-'+b.dataset.p).classList.add('on');
+    if(b.dataset.p==='stat') loadStat(); if(b.dataset.p==='svc') loadSvc(); if(b.dataset.p==='logs') loadLog();
+    if(b.dataset.p==='groups') loadGroups(); if(b.dataset.p==='cfg') loadCfg(); if(b.dataset.p==='backup') loadBackup(); if(b.dataset.p==='monitor') loadMonitor();
+    if(b.dataset.p!=='svc' && window.__rawHealthStop) window.__rawHealthStop();
+  };
+});
+
+// ===== 频道管理 =====
+async function load(){
+  if(!window.__chanRestored){ window.__chanRestored=true; try{ document.getElementById('chanSearch').value=sessionStorage.getItem('adminChanSearch')||''; document.getElementById('chanFilter').value=sessionStorage.getItem('adminChanFilter')||'all'; }catch(e){} }
+  try{ const d=await api('/api/admin/channels'); window.__chanData=d.channels||[]; renderChan(); }
+  catch(e){ msg('加载失败: '+e.message); const tb=document.getElementById('tb'); if(tb&&!tb.children.length) tb.innerHTML='<tr><td colspan="7" class="muted">加载失败: '+esc(e.message)+'</td></tr>'; }
+}
+function _chanMatch(c){
+  var q=(document.getElementById('chanSearch').value||'').trim().toLowerCase();
+  if(q && String(c.uid)!==q && String(c.room_id)!==q && String(c.uname||'').toLowerCase().indexOf(q)<0) return false;
+  var f=document.getElementById('chanFilter').value;
+  if(f==='live') return !!c.living; if(f==='hidden') return !!c.hidden; if(f==='paused') return !!c.paused; if(f==='offline') return !c.living; return true;
+}
+function renderChan(){
+  var all=window.__chanData||[], list=all.filter(_chanMatch), tb=document.getElementById('tb'); tb.innerHTML='';
+  if(!list.length) tb.innerHTML='<tr><td colspan="7" class="muted">没有符合条件的直播间</td></tr>';
+  for(const c of list){ const tr=document.createElement('tr');
+    tr.innerHTML='<td><input type="checkbox" class="chanPick" data-uid="'+c.uid+'"></td>'
+      +'<td>'+c.uid+'</td><td>'+c.room_id+'</td><td>'+esc(c.uname)+'</td><td>'+esc(c.group||'')+'</td>'
+      +'<td>'+(c.living?'<span class="live">● 在播</span>':'<span class="off">离线</span>')+(c.hidden?' <span class="hid">（隐藏）</span>':'')+(c.paused?' <span class="hid">（已停止录制）</span>':'')+'</td>'
+      +'<td><button class="mini" data-act="e" data-uid="'+c.uid+'">编辑</button> '
+      +'<button class="mini" data-act="h" data-uid="'+c.uid+'" data-h="'+(c.hidden?1:0)+'">'+(c.hidden?'显示':'隐藏')+'</button> '
+      +(c.notInConfig?'':'<button class="mini" data-act="p" data-uid="'+c.uid+'" data-p="'+(c.paused?1:0)+'">'+(c.paused?'恢复录制':'停止录制')+'</button> ')
+      +'<button class="mini" data-act="d" data-uid="'+c.uid+'" data-n="'+esc(c.uname)+'">删除</button></td>'; tb.appendChild(tr);
+  }
+  document.getElementById('chanCount').textContent='显示 '+list.length+' / '+all.length+' 个频道'; msg('共 '+all.length+' 个直播间');
+}
+document.getElementById('chanSearch').oninput=function(){ try{sessionStorage.setItem('adminChanSearch',this.value)}catch(e){} renderChan(); }; document.getElementById('chanFilter').onchange=function(){ try{sessionStorage.setItem('adminChanFilter',this.value)}catch(e){} renderChan(); }; document.getElementById('chanRefresh').onclick=load;
+document.getElementById('chanPickAll').onchange=function(){ var on=this.checked; document.querySelectorAll('#tb .chanPick').forEach(function(x){x.checked=on}); };
+document.getElementById('chanBulkClear').onclick=function(){ document.querySelectorAll('#tb .chanPick').forEach(function(x){x.checked=false}); document.getElementById('chanPickAll').checked=false; };
+document.getElementById('chanBulkRun').onclick=async function(){
+  var op=document.getElementById('chanBulkOp').value, picks=Array.from(document.querySelectorAll('#tb .chanPick:checked')).map(function(x){return Number(x.dataset.uid)});
+  if(!picks.length){ msg('请先勾选频道'); return; }
+  var labels={hide:'隐藏（仍录制）',show:'显示',pause:'停止录制（仍显示）',resume:'恢复录制'};
+  if(!confirm('确定对 '+picks.length+' 个频道批量执行「'+labels[op]+'」吗？')) return;
+  var body=(op==='hide'||op==='show')?{hidden:op==='hide'?1:0}:{recordingPaused:op==='pause'?1:0};
+  this.disabled=true; var ok=0,fail=0; for(const uid of picks){ try{ await api('/api/admin/channels/update',Object.assign({uid},body)); ok++; }catch(e){ fail++; } } this.disabled=false;
+  msg('批量「'+labels[op]+'」完成：成功 '+ok+' / 失败 '+fail); await load();
+};
+document.getElementById('add').onclick=async function(){
+  const rid=Number(document.getElementById('rid').value)||undefined;
+  const uid=Number(document.getElementById('uid').value)||undefined;
+  if(!rid&&!uid){ msg('room_id 或 uid 至少填一个'); return; }
+  msg('查询中…');
+  try{ const r=await api('/api/admin/channels/add',{room_id:rid,uid:uid,uname:document.getElementById('uname').value||undefined,group:document.getElementById('group').value||undefined}); msg('已添加: '+r.channel.uname+' ('+r.channel.uid+') room '+r.channel.room_id);
+    ['rid','uid','uname','group'].forEach(id=>document.getElementById(id).value=''); load(); }
+  catch(e){ msg('添加失败: '+e.message); }
+};
+document.getElementById('tb').onclick=async function(ev){
+  const b=ev.target.closest('button'); if(!b) return;
+  const uid=Number(b.dataset.uid);
+  try{
+    if(b.dataset.act==='d'){ if(!confirm('确定彻底删除 '+b.dataset.n+' 吗？（会停止录制并从名单/频道记录中移除，不再显示；历史场次、弹幕和收入保留）')) return; await api('/api/admin/channels/delete',{uid}); msg('已删除'); load(); }
+    else if(b.dataset.act==='h'){ await api('/api/admin/channels/update',{uid,hidden: Number(b.dataset.h)?0:1}); msg(Number(b.dataset.h)?'已显示':'已隐藏（仍继续录制）'); load(); }
+    else if(b.dataset.act==='p'){ const np=Number(b.dataset.p)?0:1; await api('/api/admin/channels/update',{uid,recordingPaused:np}); msg(np?'已停止录制（不隐藏）':'已恢复录制'); load(); }
+    else {
+      const d=await api('/api/admin/channels'); const c=(d.channels||[]).find(x=>Number(x.uid)===uid)||{};
+      const uname=prompt('主播名字：',c.uname||''); if(uname===null) return;
+      const room=prompt('直播间号 room_id：',c.room_id||''); if(room===null) return;
+      const group=prompt('分组（留空=不分组）：',c.group||''); if(group===null) return;
+      if(!(Number(room)>0)){ msg('room_id 必须是正整数'); return; }
+      await api('/api/admin/channels/update',{uid,uname,room_id:Number(room),group}); msg('已保存');
+    }
+    load();
+  }catch(e){ msg('操作失败: '+e.message); }
+};
+async function loadKey(){
+  try{ const d=await api('/api/admin/admin-key');
+    document.getElementById('admpwHint').textContent='本机访问免登录；远程访问需要口令登录 /admin（当前'+(d.set?'已设置口令':'未设置')+'，文件：'+d.file+'）。';
+  }catch(e){}
+}
+document.getElementById('admpwBtn').onclick=async function(){
+  const k=document.getElementById('admpw').value.trim();
+  if(k.length<6){ msg('口令至少 6 位'); return; }
+  try{ await api('/api/admin/admin-key',{key:k}); document.getElementById('admpw').value=''; msg('管理口令已保存（远程登录请用新口令）'); loadKey(); }
+  catch(e){ msg('保存失败: '+e.message); }
+};
+
+// ===== 分组管理 =====
+async function loadGroups(){
+  try{
+    const d=await api('/api/admin/groups');
+    const tb=document.getElementById('grpBody'); tb.innerHTML='';
+    for(const g of d.groups){
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(g.name)+'</td><td>'+g.n+'</td>'
+        +'<td><button class="mini" data-g="'+esc(g.name)+'" data-act="r">重命名</button> '
+        +'<button class="mini" data-g="'+esc(g.name)+'" data-act="x">解散</button></td>';
+      tb.appendChild(tr);
+    }
+    if(!d.groups.length) tb.innerHTML='<tr><td colspan="3" class="muted">暂无分组</td></tr>';
+    document.getElementById('grpOrder').value=(d.groupOrder||[]).join(',');
+  }catch(e){ msg('加载分组失败: '+e.message); }
+}
+document.getElementById('grpBody').onclick=async function(ev){
+  const b=ev.target.closest('button'); if(!b) return;
+  try{
+    if(b.dataset.act==='r'){ const to=prompt('新分组名：',b.dataset.g); if(!to||to===b.dataset.g) return; await api('/api/admin/groups/rename',{from:b.dataset.g,to}); msg('已重命名'); }
+    else { if(!confirm('解散分组「'+b.dataset.g+'」？组内主播会变成未分组')) return; await api('/api/admin/groups/delete',{name:b.dataset.g}); msg('已解散'); }
+    loadGroups(); load();
+  }catch(e){ msg('操作失败: '+e.message); }
+};
+document.getElementById('grpOrderSave').onclick=async function(){
+  const order=document.getElementById('grpOrder').value.split(',').map(s=>s.trim()).filter(Boolean);
+  try{ await api('/api/admin/groups/order',{order}); msg('排序已保存'); }catch(e){ msg('保存失败: '+e.message); }
+};
+
+// ===== 配置 ===== 
+async function loadCfg(){
+  try{
+    const d=await api('/api/admin/config');
+    document.getElementById('cfgPath').textContent='配置文件：'+d.path;
+    document.getElementById('cfgLive').value=d.snapshotLiveSec;
+    document.getElementById('cfgIdle').value=d.snapshotIdleSec;
+    document.getElementById('cfgPort').value=d.port;
+    document.getElementById('cfgHost').value=d.host;
+    document.getElementById('cfgAlias').value=JSON.stringify(d.nameAlias||{},null,2);
+  }catch(e){ msg('加载配置失败: '+e.message); }
+}
+document.getElementById('cfgSave').onclick=async function(){
+  let alias={}; try{ alias=JSON.parse(document.getElementById('cfgAlias').value||'{}'); if(!alias||typeof alias!=='object'||Array.isArray(alias)) throw new Error('必须是对象'); }catch(e){ msg('nameAlias 不是合法 JSON 对象: '+e.message); return; }
+  try{
+    const r=await api('/api/admin/config',{snapshotLiveSec:Number(document.getElementById('cfgLive').value),snapshotIdleSec:Number(document.getElementById('cfgIdle').value),port:document.getElementById('cfgPort').value.trim(),host:document.getElementById('cfgHost').value.trim(),nameAlias:alias});
+    msg(r.restartNeeded?'配置已保存（端口/监听地址改动需重启网站生效）':'配置已保存');
+  }catch(e){ msg('保存失败: '+e.message); }
+};
+
+// ===== 首页顶部提示文案（公共 GET；保存 POST 走管理员会话）=====
+async function loadHomeNote(){
+  const st=document.getElementById('homeNoteState');
+  try{
+    const d=await api('/api/data-note');
+    document.getElementById('homeNoteText').value=(d&&typeof d.text==='string')?d.text:'';
+    st.textContent='当前显示：'+(d&&d.text?d.text:'');
+  }catch(e){ st.textContent='读取失败: '+e.message; }
+}
+document.getElementById('homeNoteSave').onclick=async function(){
+  const st=document.getElementById('homeNoteState');
+  try{
+    const r=await api('/admin/api/data-note',{text:document.getElementById('homeNoteText').value});
+    document.getElementById('homeNoteText').value=r.text;
+    st.textContent=(r.reset?'已恢复默认：':'已保存：')+r.text;
+    msg('首页顶部提示文案已保存');
+  }catch(e){ st.textContent='保存失败: '+e.message; msg('保存失败: '+e.message,'err'); }
+};
+
+// ===== 备份与维护 =====
+async function loadBackup(){
+  try{
+    const d=await api('/api/admin/data-info');
+    const cards=[['场次',d.sessions],['已结束',d.ended],['直播中',d.living],['频道',d.channels],['隐藏频道',d.hiddenChannels],['最早场次',d.first_ms?fmtT(d.first_ms).slice(0,10):'-'],['最近场次',d.last_ms?fmtT(d.last_ms).slice(0,10):'-'],['数据库',fmtSize(d.dbBytes)],['WAL',fmtSize(d.walBytes)]];
+    document.getElementById('dataCards').innerHTML=cards.map(c=>'<div class="card"><div class="k">'+c[0]+'</div><div class="v">'+esc(c[1])+'</div></div>').join('');
+  }catch(e){ msg('加载数据概况失败: '+e.message); }
+  try{
+    const d=await api('/api/admin/backups');
+    document.getElementById('bkDir').textContent='备份目录：'+d.dir;
+    const tb=document.getElementById('bkBody'); tb.innerHTML='';
+    for(const f of d.files){
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(f.name)+'</td><td>'+fmtSize(f.bytes)+'</td><td>'+fmtT(f.mtime)+'</td>'
+        +'<td><a href="/api/admin/backups/download?name='+encodeURIComponent(f.name)+'">下载</a> <button class="mini" data-f="'+esc(f.name)+'">删除</button></td>';
+      tb.appendChild(tr);
+    }
+    if(!d.files.length) tb.innerHTML='<tr><td colspan="4" class="muted">暂无备份</td></tr>';
+  }catch(e){ msg('加载备份列表失败: '+e.message); }
+}
+document.getElementById('bkCreate').onclick=async function(){ msg('备份中…'); try{ const r=await api('/api/admin/backups/create'); msg('已备份：'+r.name+' ('+fmtSize(r.bytes)+')'); loadBackup(); }catch(e){ msg('备份失败: '+e.message); } };
+document.getElementById('bkBody').onclick=async function(ev){ const b=ev.target.closest('button'); if(!b) return; if(!confirm('删除备份 '+b.dataset.f+' ？')) return; try{ await api('/api/admin/backups/delete',{name:b.dataset.f}); msg('已删除'); loadBackup(); }catch(e){ msg('删除失败: '+e.message); } };
+document.getElementById('repairAgg').onclick=async function(){ if(!confirm('确定后台重跑日报聚合？')) return; try{ const r=await api('/api/admin/repair',{tool:'daily-agg'}); msg('已启动日报聚合，日志：'+r.log); }catch(e){ msg('失败: '+e.message); } };
+document.getElementById('repairPayUser').onclick=async function(){ if(!confirm('确定后台补算付费用户（build-pay-user）？')) return; try{ const r=await api('/api/admin/repair',{tool:'pay-user'}); msg('已启动付费用户聚合，日志：'+r.log); }catch(e){ msg('失败: '+e.message); } };
+document.getElementById('maintWal').onclick=async function(){ try{ await api('/api/admin/maintenance',{action:'wal-checkpoint'}); msg('WAL 检查点完成'); loadBackup(); }catch(e){ msg('失败: '+e.message); } };
+document.getElementById('maintCache').onclick=async function(){ try{ await api('/api/admin/maintenance',{action:'clear-cache'}); msg('缓存已清空'); }catch(e){ msg('失败: '+e.message); } };
+
+// ===== 体检（移植自 /admin）=====
+async function loadMonitor(){
+  try{ const b=await api('/admin/api/backlog'); document.getElementById('monBacklog').innerHTML=(b.items||[]).map(x=>'<span style="color:'+(x.level==='bad'?'#f1528f':x.level==='warn'?'#e0a458':'#7ee787')+'">'+esc(x.name)+': '+x.value+'</span>').join(' · ')||'无'; }catch(e){ document.getElementById('monBacklog').textContent='读取失败: '+e.message; }
+  try{ const g=await api('/admin/api/gaps'); document.getElementById('monGaps').innerHTML='共 '+g.total+' 条 · 合计 ￥'+Number(g.sum||0).toFixed(2)+' · 已修正 '+g.applied; }catch(e){ document.getElementById('monGaps').textContent='读取失败: '+e.message; }
+  try{ const m=await api('/admin/api/missed'); document.getElementById('monMissed').textContent='共 '+m.total+' 条 · 未解决 '+m.unresolved; }catch(e){ document.getElementById('monMissed').textContent='读取失败: '+e.message; }
+  try{ const s=await api('/admin/api/storage'); document.getElementById('monStorage').textContent='DB '+fmtSize(s.dbBytes)+' · WAL '+fmtSize(s.walBytes)+' · 分块 '+s.blocks+' · 场次映射 '+s.sessions; }catch(e){ document.getElementById('monStorage').textContent='读取失败: '+e.message; }
+}
+
+// ===== 系统状态 =====
+async function loadAva(){ try{ const a=await api('/api/admin/avatars'); document.getElementById('avaInfo').textContent='已缓存 '+a.cached+' / '+a.total+' 个头像 · '+fmtSize(a.bytes)+' · 最近 '+(a.last?fmtT(a.last):'-'); }catch(e){ document.getElementById('avaInfo').textContent='读取失败: '+e.message; } }
+document.getElementById('avaRefresh').onclick=async function(){ try{ await api('/api/admin/avatars/refresh',{}); msg('已开始后台刷新头像，约 1~2 分钟完成'); setTimeout(loadAva, 3000); }catch(e){ msg('失败: '+e.message); } };
+async function loadStat(){ loadAva();
+  try{
+    const s=await api('/api/admin/status');
+    const cards=[['进程内存 RSS', (s.mem.rss/1048576).toFixed(0)+' MB'],['堆使用', (s.mem.heapUsed/1048576).toFixed(0)+' MB'],['数据库', ((s.dbBytes||0)/1048576).toFixed(1)+' MB'],['WAL', ((s.walBytes||0)/1048576).toFixed(1)+' MB'],['热区行数', s.hotRows],['归档块', s.blobBlocks],['场次', s.sessions],['频道', s.channels],['运行', Math.round(s.uptime)+' s']];
+    document.getElementById('statCards').innerHTML=cards.map(c=>'<div class="card"><div class="k">'+c[0]+'</div><div class="v">'+esc(c[1])+'</div></div>').join('');
+    document.getElementById('sbLive').innerHTML=(s.living||[]).map(x=>'<tr><td>'+esc(x.session_id)+'</td><td>'+esc(x.uname||x.uid)+'</td><td>'+esc(x.title)+'</td><td>'+fmtT(x.start_ms)+'</td></tr>').join('')||'<tr><td colspan="4" class="muted">无</td></tr>';
+    document.getElementById('sbRecent').innerHTML=(s.recent||[]).map(x=>'<tr><td>'+esc(x.session_id)+'</td><td>'+x.uid+'</td><td>'+fmtT(x.start_ms)+'</td><td>'+fmtT(x.end_ms)+'</td><td>'+(x.duration_min||0)+'</td><td>'+(x.total_income||0).toFixed(2)+'</td><td>'+(x.danmaku_count||0)+'</td></tr>').join('')||'<tr><td colspan="7" class="muted">无</td></tr>';
+  }catch(e){ document.getElementById('statCards').innerHTML='<div class="muted">加载失败: '+esc(e.message)+'</div>'; }
+}
+function _renderLogs(){
+  var q=(document.getElementById('logFilter').value||'').trim().toLowerCase(), out=document.getElementById('logOut');
+  var rows=(window.__logRows||[]).filter(function(x){return !q||String(x).toLowerCase().indexOf(q)>=0});
+  out.textContent=rows.join('\n')||window.__logNote||'（空）';
+}
+var _logReq=0;
+async function loadLog(){
+  var el=document.getElementById('logOut'); var req=++_logReq; el.textContent='加载中…'; var sel=document.getElementById('logSrc').value;
+  try{
+    if(sel==='audit'){
+      var a=await api('/admin/api/audit-log?limit='+(Number(document.getElementById('logN').value)||100)); if(req!==_logReq)return;
+      var rows=[]; (a.rows||[]).forEach(function(r){ rows.push('['+new Date(r.at).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'})+'] '+(r.ok?'成功':'失败')+' '+r.action+' uid='+(r.uid==null?'-':r.uid)+' ip='+(r.ip||'-')+' HTTP '+(r.status||'-')+' '+(r.message||'')+(r.detail&&Object.keys(r.detail).length?' '+JSON.stringify(r.detail):'')); }); window.__logRows=rows; window.__logNote='暂无管理员操作日志'; _renderLogs(); return;
+    }
+    var d=await api('/api/admin/logs?src='+encodeURIComponent(sel)+'&n='+(Number(document.getElementById('logN').value)||200)); if(req!==_logReq)return;
+    window.__logRows=(d.rows||[]).slice().reverse(); window.__logNote=d.note||'（空）'; _renderLogs();
+  }catch(e){ if(req===_logReq) el.textContent='加载失败: '+e.message; }
+}
+document.getElementById('logLoad').onclick=loadLog; document.getElementById('logSrc').onchange=loadLog; document.getElementById('logN').onchange=loadLog; document.getElementById('logFilter').oninput=_renderLogs; document.getElementById('logDownload').onclick=function(){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([document.getElementById('logOut').textContent||''],{type:'text/plain;charset=utf-8'})); a.download='admin-log-'+document.getElementById('logSrc').value+'.txt'; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href)},1000); };
+async function fmtLocal(s){ if(!s) return '-'; var t=new Date(s); if(isNaN(t.getTime())) return String(s); var p=function(n){return String(n).padStart(2,'0');}; return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())+' '+p(t.getHours())+':'+p(t.getMinutes())+':'+p(t.getSeconds()); }
+var _svcPretty = function(n){
+  n=String(n||'');
+  var m={'danmaku-main-raw-consumer.service':'danmaku-main-raw-consumer.service（main-raw 消费者 ← 「录制器」按钮）','danmaku-raw-collector.service':'danmaku-raw-collector.service（raw 采集器）','danmaku-raw-authority.service':'danmaku-raw-authority.service（raw 权威状态）'};
+  return m[n]||n;
+};
+async function loadSvc(){
+  try{ const d=await api('/api/admin/services');
+    var mode=d.mode==='raw-split'?'raw-split':'legacy'; window.__svcMode=mode;
+    var _chb=document.getElementById('svcCollectorHandover'); if(_chb) _chb.style.display=(mode==='raw-split')?'':'none';
+    document.getElementById('svcBody').innerHTML=(d.services||[]).map(x=>'<tr><td>'+esc(_svcPretty(x.name))+'</td><td>'+esc(x.active)+'</td><td>'+(x.pid||'-')+'</td><td>'+esc(fmtT(x.since))+'</td><td>'+(x.restarts||0)+'</td></tr>').join('')||'<tr><td colspan="5" class="muted">（非 Linux systemd 环境或服务未安装）</td></tr>';
+    var note=document.getElementById('svcCtlNote');
+    if(note) note.innerHTML = mode==='raw-split'
+      ? '当前为 <b>采集/消费分离</b>架构：<b>「录制器：重启」只重启 danmaku-split-consumer</b>（业务消费者，从 raw_frame 游标追平，采集不中断）。<b>danmaku-split-collector</b> 是唯一持有全部 WS 的进程，重启会断全部连接并重新认证（约 4–5 分钟）；旧 danmaku-v2-recorder 已停用，不要启动它。要换 collector 代码 → 点下面的「collector：零断线交接」（新 collector 逐房接管，不断流）；不要 systemctl restart collector。'
+      : '当前为 <b>旧单 main + recorder</b> 架构（新 raw 三服务未启用）。「录制器：重启/关闭」直接操作 systemd 的 <b>danmaku-v2-recorder.service</b>，会中断当前采集连接并重新认证，期间可能漏消息，<b>不是无缝交接</b>；网站重启约几秒；关闭后需手动重新启动。';
+    document.getElementById('svcHint').textContent = (d.services&&d.services.length)?('系统已运行 '+Math.round(d.system_uptime_sec||0)+' 秒 · '+(mode==='raw-split'?'当前拓扑：采集/消费分离（web + split-collector + split-consumer）':'当前拓扑：旧架构（web + recorder）')+' · 时间按浏览器时区：'+(Intl.DateTimeFormat().resolvedOptions().timeZone||'local')):'仅 Linux systemd 环境可读（raw 拆分：danmaku-raw-collector / danmaku-raw-authority / danmaku-main-raw-consumer；旧架构：danmaku-v2-web / danmaku-v2-recorder）';
+    // 只有确认 main-raw active 才启动 raw 健康轮询；legacy 完全不请求、不显示 raw 指标。
+    var _rh=document.getElementById('rawHealth');
+    if(mode==='raw-split'){ if(_rh) _rh.style.display=''; if(window.__rawHealthStart) window.__rawHealthStart(); }
+    else { if(window.__rawHealthStop) window.__rawHealthStop(); if(_rh){ _rh.style.display='none'; _rh.innerHTML=''; } }
+  }catch(e){ if(window.__rawHealthStop) window.__rawHealthStop(); document.getElementById('svcHint').textContent='加载失败: '+e.message; }
+}
+document.getElementById('svcCtl').onclick=async function(ev){
+  const b=ev.target.closest('button'); if(!b) return;
+  if(b.id==='svcCollectorHandover') return;   // 自己的 onclick 处理（零断线交接）
+  const t=b.dataset.svc, act=b.dataset.act;
+  const rawMode=window.__svcMode==='raw-split';
+  const names=rawMode?{all:'网站 + split-consumer 消费者（split-collector 不动）',web:'网站',recorder:'split-consumer 消费者（「录制器」按钮）'}:{all:'网站和录制器',web:'网站',recorder:'录制器'};
+  let extra='';
+  if(act==='stop') extra='关闭后需要手动重新启动。';
+  else if(t==='recorder'||t==='all') extra=rawMode?'当前采集/消费分离：split-collector 不会重启，采集不中断；split-consumer 重启后会从 raw_frame 游标追平。':'当前旧架构：会直接重启 danmaku-v2-recorder.service，中断当前采集连接并重新认证，期间可能漏消息；请确认当前可以接受。';
+  if(!confirm('确定'+(act==='restart'?'重启':'关闭')+names[t]+'？'+extra)) return;
+  try{ await api('/api/admin/services/'+t+'/'+act,{}); msg('已发送'+(act==='restart'?'重启':'关闭')+'指令'); if(act==='restart'&&t!=='web') setTimeout(loadSvc,1500); }catch(e){ msg('失败: '+e.message); }
+};
+document.getElementById('svcCollectorHandover').onclick=async function(){
+  if(!confirm('启动 collector 零断线交接？\n\n· 新 collector 先慢慢拿 token，逐房「认证+收到首帧」后再接管；旧 collector 见到被接管就放掉那房，全部交完自己退出。\n· 全程不断流，约 1–5 分钟。\n· 什么时候用：改了 collector 代码 / 要重启 collector 时（别用 systemctl restart collector —— 会断 81 条 WS、4–5 分钟没数据）。')) return;
+  try{ const r=await api('/api/admin/services/collector/handover',{}); msg(r.note||'已启动 collector 零断线交接'); setTimeout(loadSvc,2000); }catch(e){ msg('失败: '+e.message); }
+};
+
+
+// ===== raw 拆分只读健康（GET /api/admin/raw-split/status）=====
+var _rawHealthTimer=null, _rawHealthReq=0;
+function _rawAgeTxt(ms){ if(ms==null) return '-'; ms=Math.max(0,Number(ms)||0); if(ms<1000) return ms+' ms'; if(ms<60000) return (ms/1000).toFixed(1)+' 秒'; if(ms<3600000) return Math.floor(ms/60000)+' 分 '+Math.round((ms%60000)/1000)+' 秒'; return Math.floor(ms/3600000)+' 时 '+Math.floor((ms%3600000)/60000)+' 分'; }
+function _rawN(n){ return (Number(n)||0).toLocaleString('en-US'); }
+function _rawB(n){ n=Number(n)||0; if(n>=1073741824) return (n/1073741824).toFixed(2)+' GB'; if(n>=1048576) return (n/1048576).toFixed(1)+' MB'; if(n>=1024) return (n/1024).toFixed(1)+' KB'; return n+' B'; }
+function _rawRender(d){
+  var el=document.getElementById('rawHealth'); if(!el) return;
+  if(!d || d.readOnly!==true){ el.innerHTML=''; return; }
+  if(d.mode==='split'){ _splitRender(d); return; }
+  if(d.mode!=='raw-split'){ el.innerHTML=''; return; }
+  var reasons=d.reasons||[], warnings=d.warnings||[]; var ok=d.healthy===true;
+  var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:12px"><b style="font-size:13px">raw 拆分健康（只读）</b><span style="font-weight:700;color:'+(ok?'#4a9e6b':'#e05263')+'">'+(ok?'健康':'异常')+'</span><span class="muted">生成 '+esc(new Date(d.generatedAt).toLocaleTimeString('zh-CN',{hour12:false}))+' · 每 10 秒刷新 · staleMs '+esc(d.staleMs)+'</span><button class="mini" onclick="loadRawHealth()">立即刷新</button></div>';
+  if(reasons.length) h+='<div style="color:#e05263;white-space:pre-wrap;font-size:12px;margin:6px 0">'+esc(reasons.join('\n'))+'</div>';
+  if(warnings.length) h+='<div style="color:#e0a458;white-space:pre-wrap;font-size:12px;margin:6px 0">⚠ '+esc(warnings.join('\n'))+'</div>';
+  if(d.available!==true){ h+='<div class="muted" style="color:#e0a458;margin:8px 0">raw 状态表不可用（可能尚未 cutover）：'+esc(reasons.join('; '))+'</div>'; el.innerHTML=h; return; }
+  var raw=d.raw||{}, au=d.authority||{}, co=d.collector||{}, su=co.startup||{}, st=d.stage||{}, hot=d.dmHot||{}, main=d.main||{};
+  var lagMax=0,pendingRows=0; (d.queue||[]).forEach(function(q){ if((q.lagMs||0)>lagMax) lagMax=q.lagMs||0; pendingRows+=(q.pendingRows||0); });
+  var card=function(k,v,s){ return '<div class="card"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="muted" style="font-size:11px;margin-top:3px">'+s+'</div></div>'; };
+  h+='<div class="cards">';
+  h+=card('raw_frame',_rawN(raw.rows)+' 行',esc(_rawB(raw.bytes))+' · 最老 '+esc(_rawAgeTxt(raw.ageMs))+' 前');
+  h+=card('队列 lag',_rawN(pendingRows)+' 帧','最大 lag '+esc(_rawAgeTxt(lagMax))+' · 待处理合计');
+  h+=card('collector ready',_rawN(su.ready)+' / '+_rawN(su.total),'error '+_rawN(su.error)+' · stalled '+esc(_rawAgeTxt(su.stalledMs))+' · '+(su.done?'done':'未完成'));
+  h+=card('authority rooms',_rawN(au.rooms),'在播 '+_rawN(au.online)+' · 有场次 '+_rawN(au.withSession)+' · timeline '+_rawN(au.timelineRows));
+  h+=card('dm_stage',_rawN(st.pending)+' 待处理','最新 ack '+esc(_rawAgeTxt(st.lastAckAgeMs))+' 前'+(st.lastWrittenAgeMs!=null?' · 最新写入 '+esc(_rawAgeTxt(st.lastWrittenAgeMs))+' 前':''));
+  h+=card('dm_hot',_rawN(hot.rows)+' 行','最新 '+esc(_rawAgeTxt(hot.ageMs))+' 前');
+  h+='</div>';
+  if(co.rooms) h+='<div class="muted" style="font-size:11px;margin:-4px 0 8px">collector 房间：已认证 '+_rawN(co.rooms.authenticated)+' / '+_rawN(co.rooms.total)+' · appended '+_rawN(co.rooms.appended)+' · failed '+_rawN(co.rooms.failed)+' · backpressure '+_rawN(co.rooms.backpressure)+'</div>';
+  h+='<h2 style="margin-top:18px">raw_consumer_lease（fencing token / 到期 / 更新时间）</h2><table><thead><tr><th>consumer</th><th>owner</th><th class="num">token</th><th>到期</th><th>更新</th><th>状态</th></tr></thead><tbody>';
+  (d.leases||[]).forEach(function(x){ var live=!x.expired && !!x.owner; h+='<tr><td>'+esc(x.consumer)+'</td><td>'+esc(x.owner||'-')+'</td><td class="num">'+_rawN(x.token)+'</td><td class="muted">'+(x.expiresAt?esc(new Date(x.expiresAt).toLocaleString('zh-CN',{hour12:false})):'-')+'</td><td class="muted">'+esc(_rawAgeTxt(x.ageMs))+' 前</td><td style="color:'+(live?'#4a9e6b':'#e05263')+'">'+(live?'有效':'未持有/已过期')+'</td></tr>'; });
+  if(!(d.leases||[]).length) h+='<tr><td colspan="6" class="muted">（没有 raw_consumer_lease 记录）</td></tr>';
+  h+='</tbody></table>';
+  var cm={}; (d.cursors||[]).forEach(function(x){cm[x.consumer]=x;});
+  h+='<h2>raw 队列 / cursor / lag</h2><table><thead><tr><th>consumer</th><th class="num">cursor 流</th><th class="num">lastComplete 合计</th><th class="num">待处理流</th><th class="num">待处理帧</th><th class="num">待处理字节</th><th class="num">最老待处理</th><th class="num">lag</th></tr></thead><tbody>';
+  (d.leases||[]).forEach(function(l){ var q=(d.queue||[]).filter(function(x){return x.consumer===l.consumer;})[0]||{}, cu=cm[l.consumer]||{}; var oldest=q.oldestPendingMs?Math.max(0,d.generatedAt-q.oldestPendingMs):null; h+='<tr><td>'+esc(l.consumer)+'</td><td class="num">'+_rawN(cu.streams)+'</td><td class="num">'+_rawN(cu.lastCompleteSum)+'</td><td class="num">'+_rawN((q.streams||[]).length)+'</td><td class="num">'+_rawN(q.pendingRows)+'</td><td class="num">'+esc(_rawB(q.pendingBytes||0))+'</td><td class="num">'+(oldest!=null?esc(_rawAgeTxt(oldest))+' 前':'-')+'</td><td class="num">'+(q.error?esc(q.error):esc(_rawAgeTxt(q.lagMs)))+'</td></tr>'; });
+  if(!(d.leases||[]).length) h+='<tr><td colspan="8" class="muted">（无数据）</td></tr>';
+  h+='</tbody></table>';
+  h+='<h2>raw 状态文件（fresh / PID 存活）</h2><table><thead><tr><th>状态文件</th><th>存在</th><th>age</th><th>fresh</th><th>PID</th><th>存活</th></tr></thead><tbody>';
+  [['collector-status.json',co],['authority-status.json',au.file||{}],['main-projection-status.json',main]].forEach(function(it){ var f=it[1]||{}; h+='<tr><td>'+esc(it[0])+'</td><td>'+(f.exists?'是':'否')+'</td><td class="muted">'+esc(_rawAgeTxt(f.ageMs))+'</td><td>'+(f.fresh?'fresh':'stale')+'</td><td class="muted">'+(f.pid||'-')+'</td><td>'+(f.pidAlive?'alive':'dead')+'</td></tr>'; });
+  h+='</tbody></table>';
+  if(main.rawConsumer||main.projection){ var lastSyncAge=(main.projection&&main.projection.lastSyncMs)?(d.generatedAt-main.projection.lastSyncMs):null; h+='<div class="muted" style="margin-top:6px;font-size:11px">main: frames '+_rawN(main.rawConsumer&&main.rawConsumer.frames)+' · events '+_rawN(main.rawConsumer&&main.rawConsumer.events)+' · errors '+_rawN(main.rawConsumer&&main.rawConsumer.errors)+' · projection errors '+_rawN(main.projection&&main.projection.errors)+' · lastSync '+esc(_rawAgeTxt(lastSyncAge))+' 前</div>'; }
+  el.innerHTML=h;
+}
+// ===== 采集/消费分离（split-collector + split-consumer）只读健康：/api/admin/raw-split/status 返回 mode==='split' 时走这里 =====
+function _splitRender(d){
+  var el=document.getElementById('rawHealth'); if(!el) return;
+  var reasons=d.reasons||[], warnings=d.warnings||[]; var ok=d.healthy===true;
+  var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:12px"><b style="font-size:13px">采集/消费健康（只读）</b><span style="font-weight:700;color:'+(ok?'#4a9e6b':'#e05263')+'">'+(ok?'健康':'异常')+'</span><span class="muted">生成 '+esc(new Date(d.generatedAt).toLocaleTimeString('zh-CN',{hour12:false}))+' · 每 10 秒刷新</span><button class="mini" onclick="loadRawHealth()">立即刷新</button></div>';
+  if(reasons.length) h+='<div style="color:#e05263;white-space:pre-wrap;font-size:12px;margin:6px 0">'+esc(reasons.join('\n'))+'</div>';
+  if(warnings.length) h+='<div style="color:#e0a458;white-space:pre-wrap;font-size:12px;margin:6px 0">⚠ '+esc(warnings.join('\n'))+'</div>';
+  if(d.available!==true){ h+='<div class="muted" style="color:#e0a458;margin:8px 0">raw_frame / raw_frame_cursor / raw_consumer_lease 表不可用</div>'; el.innerHTML=h; return; }
+  var raw=d.raw||{}, co=d.collector||{}, su=co.startup||{}, hot=d.dmHot||{}, live=(d.sessions&&d.sessions.live)||0;
+  var pendingRows=0, lagMax=0; (d.queue||[]).forEach(function(q){ pendingRows+=(q.pendingRows||0); if((q.lagMs||0)>lagMax) lagMax=q.lagMs||0; });
+  var card=function(k,v,s){ return '<div class="card"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="muted" style="font-size:11px;margin-top:3px">'+s+'</div></div>'; };
+  h+='<div class="cards">';
+  h+=card('raw_frame',_rawN(raw.rows)+' 行',esc(_rawB(raw.bytes))+' · 最新帧 '+esc(_rawAgeTxt(raw.newestAgeMs))+' 前');
+  h+=card('队列积压',_rawN(pendingRows)+' 帧','最大 lag '+esc(_rawAgeTxt(lagMax)));
+  h+=card('collector 房间',_rawN(su.ready)+' / '+_rawN(su.total),'启动'+(su.done?'完成':'中')+' · 已认证 '+_rawN(co.rooms&&co.rooms.authenticated)+' · failed '+_rawN(co.rooms&&co.rooms.failed));
+  h+=card('dm_hot',_rawN(hot.rows)+' 行','最新 '+esc(_rawAgeTxt(hot.ageMs))+' 前');
+  h+=card('在播场次',_rawN(live),'live_session status=live');
+  h+='</div>';
+  h+='<h2 style="margin-top:18px">consumer lease（raw_consumer_lease）</h2><table><thead><tr><th>consumer</th><th>owner</th><th class="num">token</th><th>到期</th><th>更新</th><th>状态</th></tr></thead><tbody>';
+  (d.leases||[]).forEach(function(x){ var okL=!x.expired && !!x.owner; h+='<tr><td>'+esc(x.consumer)+'</td><td>'+esc(x.owner||'-')+'</td><td class="num">'+_rawN(x.token)+'</td><td class="muted">'+(x.expiresAt?esc(new Date(x.expiresAt).toLocaleString('zh-CN',{hour12:false})):'-')+'</td><td class="muted">'+esc(_rawAgeTxt(x.ageMs))+' 前</td><td style="color:'+(okL?'#4a9e6b':'#e05263')+'">'+(okL?'有效':'未持有/已过期')+'</td></tr>'; });
+  if(!(d.leases||[]).length) h+='<tr><td colspan="6" class="muted">（没有 raw_consumer_lease 记录）</td></tr>';
+  h+='</tbody></table>';
+  var cm={}; (d.cursors||[]).forEach(function(x){cm[x.consumer]=x;});
+  h+='<h2>raw 队列 / cursor / lag</h2><table><thead><tr><th>consumer</th><th class="num">cursor 流</th><th class="num">lastComplete 合计</th><th class="num">待处理流</th><th class="num">待处理帧</th><th class="num">待处理字节</th><th class="num">最老待处理</th><th class="num">lag</th></tr></thead><tbody>';
+  (d.leases||[]).forEach(function(l){ var q=(d.queue||[]).filter(function(x){return x.consumer===l.consumer;})[0]||{}, cu=cm[l.consumer]||{}; var oldest=q.oldestPendingMs?Math.max(0,d.generatedAt-q.oldestPendingMs):null; h+='<tr><td>'+esc(l.consumer)+'</td><td class="num">'+_rawN(cu.streams)+'</td><td class="num">'+_rawN(cu.lastCompleteSum)+'</td><td class="num">'+_rawN((q.streams||[]).length)+'</td><td class="num">'+_rawN(q.pendingRows)+'</td><td class="num">'+esc(_rawB(q.pendingBytes||0))+'</td><td class="num">'+(oldest!=null?esc(_rawAgeTxt(oldest))+' 前':'-')+'</td><td class="num">'+(q.error?esc(q.error):esc(_rawAgeTxt(q.lagMs)))+'</td></tr>'; });
+  if(!(d.leases||[]).length) h+='<tr><td colspan="8" class="muted">（无数据）</td></tr>';
+  h+='</tbody></table>';
+  h+='<div class="muted" style="margin-top:6px;font-size:11px">collector 状态文件：'+esc(co.file||'-')+(co.unit?' · unit '+esc(co.unit):'')+' · '+(co.exists?('更新 '+esc(_rawAgeTxt(co.ageMs))+' 前 · '+(co.fresh?'fresh':'stale')+' · pid '+esc(co.pid||'-')+' '+(co.pidAlive?'alive':'dead')+' · 已认证房间 '+_rawN(co.rooms&&co.rooms.authenticated)+'/'+_rawN(co.rooms&&co.rooms.total)):'缺失')+'</div>';
+  el.innerHTML=h;
+}
+async function loadRawHealth(){
+  var el=document.getElementById('rawHealth'); if(!el) return;
+  var req=++_rawHealthReq;
+  try{ var d=await api('/api/admin/raw-split/status'); if(req!==_rawHealthReq) return; _rawRender(d); }
+  catch(e){ if(req===_rawHealthReq) el.innerHTML='<div class="muted" style="margin-top:10px;color:#e05263">raw 拆分健康加载失败: '+esc(e.message)+'</div>'; }
+}
+window.loadRawHealth=loadRawHealth;
+function _rawHealthStart(){ if(window.__svcMode!=='raw-split'){ _rawHealthStop(); return; } loadRawHealth(); if(!_rawHealthTimer) _rawHealthTimer=setInterval(loadRawHealth,10000); }
+function _rawHealthStop(){ if(_rawHealthTimer){ clearInterval(_rawHealthTimer); _rawHealthTimer=null; } }
+window.__rawHealthStart=_rawHealthStart; window.__rawHealthStop=_rawHealthStop;
+function loadVer(){ fetch('/api/meta').then(function(r){return r.json()}).then(function(d){ var e=document.getElementById('verTag'); if(e && d && d.version) e.textContent='v'+d.version; }).catch(function(){}); }
+load(); loadKey(); loadHomeNote(); loadVer();
+</script><script>
+window.__adminJson=function(r){ var ct=(r.headers&&r.headers.get('content-type'))||''; if(ct.indexOf('json')<0){ window.__adminAuthLost=true; try{ window.location.href='/admin'; }catch(e){} return new Promise(function(){}); } return r.json(); };
+window.__adminPrefetch=function(urls){window.__adminCache={};urls.forEach(function(u){window.__adminCache[u]=fetch(u).then(window.__adminJson).catch(function(e){return {error:e.message};});});};
+window.__adminGet=function(u){if(window.__adminCache&&window.__adminCache[u])return window.__adminCache[u];return fetch(u).then(window.__adminJson);};
+window.__redistributeAdmin = function(){
+  var app=document.getElementById('app'); if(!app) return;
+  Array.prototype.forEach.call(document.querySelectorAll('.admin-moved'), function(x){ x.remove(); });
+  var panels=Array.prototype.slice.call(app.querySelectorAll(':scope > .m-panel'));
+  var T={overview:document.getElementById('p-overview'),visitors:document.getElementById('p-visitors'),feedback:document.getElementById('p-feedback'),monitor:document.getElementById('p-monitor'),svc:document.getElementById('p-svc')};
+  function titleOf(p){var h=p.querySelector('h2');return h?h.textContent.replace(/\s+/g,'').trim():'';}
+  panels.forEach(function(p){
+    var t=titleOf(p); var dest=null;
+    if(/访问量|24h访问曲线|独立IP|热门路径/.test(t)) dest='overview';
+    else if(/访客明细|今天谁看了什么/.test(t)) dest='visitors';
+    else if(/收到的意见/.test(t)) dest='feedback';
+    else if(/系统监控|内存占用|漏舰长台账/.test(t)) dest='monitor';
+    else if(/服务状态/.test(t)) dest='svc';
+    else if(/漏录检测|存储状态|运行日志|积压体检|流水差异|正在录制|最近归档/.test(t)) { p.remove(); return; } else if(/概览/.test(t) || t==='') dest='overview';
+    else dest='monitor';
+    if(T[dest]) { p.style.display=''; p.classList.add('admin-moved'); T[dest].appendChild(p); }
+  });
+  app.querySelectorAll('.m-tabs').forEach(function(x){x.remove();});
+  var svcTable=document.querySelector('#p-svc > table:not(.admin-moved)'); if(svcTable) svcTable.style.display='none';
+  // svcHint 由 loadSvc 按实际拓扑填写；不再无条件写入旧的 raw/无缝交接说明。
+};
+(function(){var t=localStorage.getItem('adminTheme'); if(t==='light') document.body.classList.add('light'); window.__toggleTheme=function(){document.body.classList.toggle('light'); localStorage.setItem('adminTheme', document.body.classList.contains('light')?'light':'dark');};})();
+</script>
+<script>
+(function(){
+function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+// 展开/收起重启历史（不用内联 onclick，避免多层引号转义出错）
+window.toggleHist = function(el){
+  // 用 nextElementSibling：nextSibling 可能拿到空白文本节点，导致展开后收不回去
+  var tr = el.parentNode.nextElementSibling;
+  if(!tr) return;
+  var open = tr.style.display !== 'none';
+  tr.style.display = open ? 'none' : '';
+  el.textContent = open ? '展开▼' : '收起▲';
+};
+window.vPage = function(p){ window._vPage = p; try{sessionStorage.setItem('adminVPage',p)}catch(e){} load(); };
+function _fmtLocalTime(s){ if(!s) return '-'; var t=new Date(s); if(isNaN(t.getTime())) return String(s); var p=function(n){return String(n).padStart(2,'0');}; return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())+' '+p(t.getHours())+':'+p(t.getMinutes())+':'+p(t.getSeconds()); }
+window._fmtLocalTime = _fmtLocalTime;
+function _dayKey(d){ var p=function(n){return String(n).padStart(2,'0');}; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+function _recentDays(){ var a=[], now=new Date(); now.setHours(0,0,0,0); for(var i=0;i<7;i++){ var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i); var k=_dayKey(d); a.push({ key:k, label:(i===0?'今天 ':(i===1?'昨天 ':''))+k.slice(5) }); } return a; }
+async function load(){
+  var _vdList=_recentDays(); if(!window._vdDay){ try{ window._vdDay=sessionStorage.getItem('adminVdDay')||''; }catch(e){} } if(!window._vdDay || !_vdList.some(function(x){return x.key===window._vdDay;})) window._vdDay=_vdList[0].key; try{sessionStorage.setItem('adminVdDay',window._vdDay)}catch(e){}
+  window.__adminPrefetch(['/admin/api/visitors?days=7','/admin/api/feedback','/admin/api/pusher-alert','/admin/api/backlog','/admin/api/visitors-hourly','/admin/api/gaps','/admin/api/missed','/admin/api/sysmon','/admin/api/storage','/admin/api/services-status','/admin/api/visitor-detail?day='+encodeURIComponent(window._vdDay)]);
+  var v=await window.__adminGet('/admin/api/visitors?days=7');
+  var f=await window.__adminGet('/admin/api/feedback');
+  var vd=await window.__adminGet('/admin/api/visitor-detail?day=' + encodeURIComponent(window._vdDay));
+  var h='';
+  // ===== 推送告警横幅（显眼：红底、置顶、闪烁边框）=====
+  try{
+    var pa=await window.__adminGet('/admin/api/pusher-alert');
+    if(pa.alert){
+      h+='<div style="background:#3a1420;border:2px solid #f1528f;border-radius:10px;padding:14px 18px;margin-bottom:16px;box-shadow:0 0 0 3px rgba(241,82,143,.18)">'
+        +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">'
+        +'<span style="font-size:20px">⚠️</span>'
+        +'<b style="color:#f1528f;font-size:15px">下播推送异常</b>'
+        +'<span style="font-size:11px;color:#8b95a5;margin-left:auto">llbot 掉线时会出现</span></div>'
+        +'<pre style="margin:0;white-space:pre-wrap;font-size:13px;color:#e6e8eb;background:rgba(0,0,0,.25);padding:10px 12px;border-radius:6px;line-height:1.6">'
+        + pa.alert.replace(/</g,'&lt;') +'</pre>'
+        +'<div style="margin-top:10px;font-size:12px;color:#8b95a5">处理方式：启动 llbot 并扫码登录，恢复后告警自动消失，积压消息自动补发。</div>'
+        +'</div>';
+    }
+    if(pa.stats && pa.stats.total){
+      var st2=pa.stats;
+      h+='<div class="row" style="margin-bottom:10px"><span class="muted">推送统计：共 '+st2.total+' 条，成功 '+st2.ok+' 条'
+        +(st2.fail>0?'，<b style="color:#f1528f">失败 '+st2.fail+' 条</b>':'')+'</span></div>';
+    }
+  }catch(e){}
+  // ===== 积压体检：cron 任务是否落后 =====
+  try{
+    var bl=await window.__adminGet('/admin/api/backlog');
+    if(bl.items && bl.items.length){
+      var bad=bl.items.filter(function(x){return x.level==='bad';});
+      var warn=bl.items.filter(function(x){return x.level==='warn';});
+      if(bad.length || warn.length){
+        var bg = bad.length ? '#3a1420' : '#3a3218';
+        var bd = bad.length ? '#f1528f' : '#e0a458';
+        h+='<div style="background:'+bg+';border:2px solid '+bd+';border-radius:10px;padding:14px 18px;margin-bottom:16px">';
+        h+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">';
+        h+='<span style="font-size:20px">'+(bad.length?'🔴':'🟡')+'</span>';
+        h+='<b style="color:'+bd+';font-size:15px">'+(bad.length?'后台任务积压':'后台任务轻微滞后')+'</b>';
+        h+='</div>';
+        bl.items.forEach(function(x){
+          if(x.level==='ok') return;
+          var c = x.level==='bad' ? '#f1528f' : '#e0a458';
+          h+='<div style="font-size:13px;color:#e6e8eb;padding:4px 0"><b style="color:'+c+'">'+esc(x.name)+'</b>：'+x.value+'　<span style="color:#8b95a5;font-size:12px">'+esc(x.hint)+'</span></div>';
+        });
+        h+='</div>';
+      }
+    }
+  }catch(e){}
+  h+='<h2>访问量（近 7 天）</h2><div class="grid">';
+  h+='<div class="card"><div class="k">今日请求</div><div class="v">'+(v.total||0)+'</div></div>';
+  h+='<div class="card"><div class="k">今日独立 IP</div><div class="v" style="color:#e0a458">'+(v.uniq_ips||0)+'</div></div>';
+  h+='<div class="card"><div class="k">意见条数</div><div class="v">'+(f.total||0)+'</div></div>';
+  h+='</div>';
+  h+='<table><thead><tr><th>日期</th><th class="num">请求数</th></tr></thead><tbody>';
+  (v.days||[]).forEach(function(d){ h+='<tr><td>'+esc(d.date)+'</td><td class="num">'+d.hits+'</td></tr>'; });
+  h+='</tbody></table>';
+
+    // ===== 最近 24 小时访问曲线 =====
+  try{
+    var hv=await window.__adminGet('/admin/api/visitors-hourly');
+    var hrow=hv.rows||[], hmx=hv.max||1, htot=hv.total||0;
+    var W=960,H=180,PL=48,PR=12,PT=14,PB=26, plotW=W-PL-PR, plotH=H-PT-PB;
+    var xx=function(i){return PL+(i/Math.max(1,hrow.length-1))*plotW;};
+    var yy=function(v){return PT+plotH-(v/hmx)*plotH;};
+    var pts=hrow.map(function(r,i){return xx(i).toFixed(1)+','+yy(r.n).toFixed(1);}).join(' ');
+    var sv='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:'+H+'px">';
+    sv+='<defs><linearGradient id="vg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7aa2f7" stop-opacity=".32"/><stop offset="100%" stop-color="#7aa2f7" stop-opacity="0"/></linearGradient></defs>';
+    // 纵轴加 25% / 75% 两档（用户要的是纵坐标细一点）
+    [0,0.25,0.5,0.75,1].forEach(function(pr){
+      var v=Math.round(hmx*pr), y2=yy(v);
+      sv+='<line x1="'+PL+'" y1="'+y2.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y2.toFixed(1)+'" stroke="rgba(128,128,128,.18)" stroke-width="1"/>';
+      sv+='<text x="'+(PL-6)+'" y="'+(y2+4).toFixed(1)+'" fill="#6b7686" font-size="9" text-anchor="end">'+v+'</text>';
+    });
+    sv+='<polygon points="'+pts+' '+(W-PR)+','+(PT+plotH)+' '+PL+','+(PT+plotH)+'" fill="url(#vg)"/>';
+    sv+='<polyline points="'+pts+'" fill="none" stroke="#7aa2f7" stroke-width="1.8"/>';
+    // 横轴：每 4 小时 + 额外补 1/4 和 3/4 位置
+    var _tickSet={};
+    // 横轴：每 4 小时一个 + 最后一个（用户确认恢复原样）
+    hrow.forEach(function(r,i){ if(i%4===0||i===hrow.length-1) _tickSet[i]=1; });
+    Object.keys(_tickSet).map(Number).sort(function(a,b){return a-b;}).forEach(function(i){
+      var r=hrow[i]; if(!r) return;
+      sv+='<text x="'+xx(i).toFixed(1)+'" y="'+(PT+plotH+14)+'" fill="#6b7686" font-size="9" text-anchor="middle">'+r.hour+'</text>';
+    });
+    // 悬停提示：每个采样点一个透明圆点 + <title>
+    hrow.forEach(function(r,i){
+      sv+='<circle cx="'+xx(i).toFixed(1)+'" cy="'+yy(r.n).toFixed(1)+'" r="6" fill="transparent" style="cursor:pointer">'
+        +'<title>'+r.hour+'  访问 '+r.n+' 次</title></circle>';
+    });
+    sv+='</svg>';
+    h+='<h2>24h访问曲线 <span style="font-size:12px;font-weight:400;color:var(--text3)">（按小时 · 共 '+htot+' 次请求）</span></h2>'+sv;
+  }catch(e){}
+h+='<h2>独立 IP（近 7 天，按请求数）</h2><table><thead><tr><th>IP</th><th class="num">请求</th></tr></thead><tbody>';
+  (v.by_ip||[]).forEach(function(x){ h+='<tr><td>'+esc(String(x.ip).replace('::ffff:',''))+'</td><td class="num">'+x.n+'</td></tr>'; });
+  h+='</tbody></table>';
+
+  // ===== 漏舰长台账（dm_gap）=====
+  try{
+    var gp=await window.__adminGet('/admin/api/gaps');
+    h+='<h2>漏舰长台账 <span style="font-size:12px;font-weight:400;color:var(--text3)">（真实价丢失 / 红包价异常，按官方标价补）</span></h2>';
+    h+='<div class="grid">';
+    h+='<div class="card"><div class="k">缺口条数</div><div class="v">'+(gp.total||0)+'</div></div>';
+    h+='<div class="card"><div class="k">涉及金额</div><div class="v" style="color:#e0a458">￥'+((gp.sum||0).toFixed(2))+'</div></div>';
+    h+='<div class="card"><div class="k">已补账</div><div class="v">'+(gp.applied||0)+'</div></div>';
+    h+='</div>';
+    if((gp.rows||[]).length){
+      h+='<table><thead><tr><th>日期</th><th>场次</th><th>UID</th><th class="num">补账金额</th><th>类型</th><th>状态</th><th>说明</th></tr></thead><tbody>';
+      (gp.rows||[]).forEach(function(g){
+        h+='<tr><td>'+esc(g.day)+'</td><td style="font-size:11px">'+esc(g.session_id||'-')+'</td><td class="num">'+g.uid+'</td>';
+        h+='<td class="num" style="color:#e0a458">￥'+Number(g.official_price).toFixed(2)+'</td>';
+        h+='<td>'+esc(g.kind)+'</td>';
+        h+='<td>'+(g.applied?'<span style="color:#4caf50">已补</span>':'<span style="color:#e0a458">仅记账</span>')+'</td>';
+        h+='<td style="font-size:11px;color:var(--text3)">'+esc(g.note||'')+'</td></tr>';
+      });
+      h+='</tbody></table>';
+    } else {
+      h+='<div class="muted" style="font-size:12px;margin:8px 0">暂无缺口（每天 04:20 自动扫描）</div>';
+    }
+  }catch(e){}
+
+  // ===== 漏录检测（dm_missed）=====
+  try{
+    var ms=await window.__adminGet('/admin/api/missed');
+    h+='<h2>漏录检测 <span style="font-size:12px;font-weight:400;color:var(--text3)">（有场次统计但无归档块 · 每天 06:30 扫描）</span></h2>';
+    if(!ms.total){
+      h+='<div class="muted" style="font-size:12px;margin:8px 0">没有检测到漏录场次</div>';
+    } else {
+      h+='<div class="grid">';
+      h+='<div class="card"><div class="k">漏录场次</div><div class="v" style="color:#e0a458">'+ms.total+'</div></div>';
+      h+='<div class="card"><div class="k">未处理</div><div class="v">'+(ms.unresolved||0)+'</div></div>';
+      h+='</div>';
+      h+='<table><thead><tr><th>日期</th><th>主播</th><th>场次</th><th class="num">弹幕条数</th><th>发现时间</th><th>说明</th></tr></thead><tbody>';
+      (ms.rows||[]).forEach(function(m){
+        var ft = m.found_ms ? new Date(m.found_ms).toLocaleString('zh-CN',{hour12:false}) : '-';
+        h+='<tr><td>'+esc(m.day)+'</td><td>'+esc(m.uname||('UID '+m.uid))+'</td>';
+        h+='<td style="font-size:11px">'+esc(m.session_id)+'</td>';
+        h+='<td class="num" style="color:#e0a458">'+Number(m.danmaku_count||0).toLocaleString()+'</td>';
+        h+='<td style="font-size:11px">'+esc(ft)+'</td>';
+        h+='<td style="font-size:11px;color:var(--text3)">'+esc(m.note||'')+'</td></tr>';
+      });
+      h+='</tbody></table>';
+      h+='<div class="muted" style="font-size:12px;margin:8px 0">说明：弹幕原文没进库，无法事后补录；这里只做发现与提醒。预防靠「主播开播前已在监控名单」。</div>';
+    }
+  }catch(e){}
+
+  // ===== 存储与归档 =====
+  try{
+  // ===== 系统监控（磁盘/内存/网络/负载/进程/服务）=====
+  try{
+    var sm=await window.__adminGet('/admin/api/sysmon');
+    h+='<h2>系统监控</h2>';
+    var card=function(k,v,sub,warn){
+      return '<div class="card"><div class="k">'+k+'</div><div class="v" style="font-size:15px'+(warn?';color:#e0a458':'')+'">'+v+
+        (sub?'<span style="font-size:11px;color:var(--text3)"> '+sub+'</span>':'')+'</div></div>';
+    };
+    h+='<div class="grid">';
+    if(sm.disk){
+      var dp=sm.disk.pct;
+      h+=card('磁盘占用',dp+'%','已用 '+sm.disk.usedMB+'MB / 共 '+sm.disk.totalMB+'MB · 剩 '+sm.disk.availMB+'MB', dp>=80);
+    }
+    if(sm.mem){
+      var mp=sm.mem.totalMB?Math.round(sm.mem.usedMB/sm.mem.totalMB*100):0;
+      h+=card('内存占用',mp+'%','已用 '+sm.mem.usedMB+'MB / 共 '+sm.mem.totalMB+'MB · 可用 '+sm.mem.availMB+'MB', sm.mem.availMB<200);
+    }
+    if(sm.load){
+      h+=card('系统负载',sm.load.l1.toFixed(2),'1分钟 · 5分钟 '+sm.load.l5.toFixed(2)+' · 15分钟 '+sm.load.l15.toFixed(2), sm.load.l1>2);
+    }
+    if(sm.uptimeSec){
+      var ud=Math.floor(sm.uptimeSec/86400), uh=Math.floor((sm.uptimeSec%86400)/3600);
+      h+=card('运行时长', ud+' 天 '+uh+' 小时','',false);
+    }
+    if(sm.net){
+      var rxGB=(sm.net.rxBytes/1073741824).toFixed(2), txGB=(sm.net.txBytes/1073741824).toFixed(2);
+      h+=card('网络累计', rxGB+' GB 入', '出 '+txGB+' GB · '+sm.net.iface, false);
+    }
+    if(sm.sizes){
+      h+=card('数据目录', sm.sizes.dbMB+' MB','',false);
+      h+=card('备份目录', sm.sizes.backupMB+' MB','',false);
+    }
+    h+='</div>';
+
+    // 服务状态已合并到下方「服务状态」板块（那边有启动时间/重启次数/历史），
+    //   这里不再重复输出，只把内存数字交给那边用。
+    window._svcMem = {};
+    (sm.services||[]).forEach(function(s2){ window._svcMem[s2.name] = s2.memMB; });
+
+    if((sm.procs||[]).length){
+      h+='<h2>内存占用 TOP</h2><table><thead><tr><th>用户</th><th class="num">内存</th><th class="num">CPU</th><th>进程</th></tr></thead><tbody>';
+      sm.procs.forEach(function(pr){
+        h+='<tr><td class="muted">'+esc(pr.user)+'</td><td class="num">'+pr.rssMB+' MB</td><td class="num">'+pr.cpu.toFixed(1)+'%</td><td class="muted" style="font-size:11px">'+esc(pr.cmd)+'</td></tr>';
+      });
+      h+='</tbody></table>';
+    }
+  }catch(e){ h+='<h2>系统监控</h2><div class="muted">加载失败: '+esc(e.message)+'</div>'; }
+
+    var st=await window.__adminGet('/admin/api/storage');
+    h+='<h2>存储状态</h2><div class="grid">';
+    h+='<div class="card"><div class="k">数据库</div><div class="v" style="font-size:15px">'+(st.dbBytes/1024/1024).toFixed(1)+' MB</div></div>';
+    h+='<div class="card"><div class="k">WAL</div><div class="v" style="font-size:15px">'+(st.walBytes/1024/1024).toFixed(1)+' MB</div></div>';
+    if (st.mem) h+='<div class="card"><div class="k">进程内存</div><div class="v" style="font-size:15px;color:'+(st.mem.heapUsedMB>st.mem.heapLimitMB*0.7?'#e0a458':'inherit')+'">'+st.mem.rssMB+' MB<span style="font-size:11px;color:var(--text3)"> 堆 '+st.mem.heapUsedMB+'/'+st.mem.heapLimitMB+'</span></div></div>';
+    if (st.cache) h+='<div class="card"><div class="k">接口缓存</div><div class="v" style="font-size:15px">'+st.cache.items+' 条<span style="font-size:11px;color:var(--text3)"> ≈'+st.cache.estHeapMB+'MB / '+(st.cache.jsonBytes/1048576).toFixed(1)+'MB JSON</span></div></div>';
+    h+='<div class="card"><div class="k">弹幕块</div><div class="v">'+st.blocks+'</div></div>';
+    h+='<div class="card"><div class="k">已归档条数</div><div class="v">'+(st.blockItems||0).toLocaleString()+'</div></div>';
+    h+='<div class="card"><div class="k">热区未归档</div><div class="v" style="color:'+(st.hot>50000?'#e0a458':'inherit')+'">'+st.hot+'</div></div>';
+    h+='<div class="card"><div class="k">场次</div><div class="v">'+st.sessions+'</div></div>';
+    h+='<div class="card"><div class="k">有统计</div><div class="v">'+st.withStat+'</div></div>';
+    h+='<div class="card"><div class="k">平均块大小</div><div class="v" style="font-size:15px">'+(st.avgBlockBytes/1024).toFixed(0)+' KB</div></div>';
+    h+='</div>';
+    var bytesPer=(st.blockItems?st.blockBytes/st.blockItems:0);
+    h+='<div class="muted" style="font-size:12px;margin-bottom:8px">实测 '+(bytesPer).toFixed(2)+' 字节/条 · 倒排 '+st.posUsers.toLocaleString()+' 用户 / '+st.positions.toLocaleString()+' 位置 · 月度去重用户 '+st.monthUsers.toLocaleString()+'</div>';
+    if((st.living||[]).length){
+      h+='<h2>正在录制（'+st.living.length+'）</h2><table><thead><tr><th>场次</th><th class="num">弹幕</th><th class="num">互动</th><th class="num">收入</th></tr></thead><tbody>';
+      st.living.forEach(function(r){ h+='<tr><td class="muted">'+esc(r.session_id)+'</td><td class="num">'+(r.danmaku_count||0).toLocaleString()+'</td><td class="num">'+(r.interaction_count||0).toLocaleString()+'</td><td class="num">'+(r.total_income||0).toFixed(2)+'</td></tr>'; });
+      h+='</tbody></table>';
+    }
+    h+='<h2>最近归档的场次</h2><table><thead><tr><th>主播</th><th>开播</th><th>下播</th><th class="num">时长</th><th class="num">弹幕</th><th class="num">收入</th></tr></thead><tbody>';
+    (st.recent||[]).forEach(function(r){
+      var p2=function(x){return String(x).padStart(2,'0')};
+      var f=function(ms){ if(!ms) return '-'; var d=new Date(ms); return (d.getMonth()+1)+'-'+p2(d.getDate())+' '+p2(d.getHours())+':'+p2(d.getMinutes()); };
+      h+='<tr><td>'+esc(r.uname||'-')+'</td>';
+      h+='<td class="muted">'+f(r.start_ms)+'</td>';
+      h+='<td class="muted">'+f(r.end_ms)+'</td>';
+      h+='<td class="num">'+(r.duration_min?Math.round(r.duration_min)+' 分':'-')+'</td>';
+      h+='<td class="num">'+(r.danmaku_count||0).toLocaleString()+'</td>';
+      h+='<td class="num">'+(r.total_income||0).toFixed(2)+'</td></tr>';
+    });
+    h+='</tbody></table>';
+  }catch(e){ h+='<h2>存储状态</h2><div class="muted">读取失败: '+esc(e.message)+'</div>'; }
+
+  // ===== 运行日志 =====
+  h+='<h2>运行日志</h2><div style="margin-bottom:8px">';
+  h+='<select id="logSrc" style="background:#1c2028;border:1px solid #2a2f3a;color:#dfe4ea;padding:5px 10px;border-radius:6px">';
+  h+='<option value="rec">录制器</option><option value="web">网站</option><option value="access">访问日志</option></select> ';
+  h+='<button id="logReload" style="background:#2a3547;border:1px solid #3d4d66;color:#dfe4ea;padding:5px 14px;border-radius:6px;cursor:pointer">刷新</button> ';
+  h+='<span class="muted" style="font-size:11px">录制器/网站日志已过滤 IP 与身份信息</span></div>';
+  h+='<pre id="logBody" style="background:#0b0e12;border:1px solid #1e232c;border-radius:8px;padding:12px;max-height:420px;overflow:auto;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-all;margin:0">加载中…</pre>';
+
+  // 访客明细：分页显示，不再一长串往下排
+  var _vp = window._vPage || Number((function(){try{return sessionStorage.getItem('adminVPage')}catch(e){return 0}})()) || 1, _vsize = 8;
+  var _vAll = vd.rows || [];
+  var _vPages = Math.max(1, Math.ceil(_vAll.length / _vsize));
+  if (_vp > _vPages) _vp = _vPages;
+  window._vPage = _vp; try{sessionStorage.setItem('adminVPage',_vp)}catch(e){}
+  var _vRows = _vAll.slice((_vp - 1) * _vsize, _vp * _vsize);
+  h+='<h2 style="display:flex;align-items:center;gap:12px">访客明细（最近7天，每天一项）'+
+     '<select id="vdDays" style="font-size:12px" title="按天筛选">'+_vdList.map(function(x){return '<option value="'+x.key+'"'+(x.key===window._vdDay?' selected':'')+'>'+esc(x.label)+'</option>';}).join('')+'</select>'+
+     '<span class="muted" style="font-size:12px">共 '+_vAll.length+' 个 IP</span>'+
+     '<span style="margin-left:auto;font-size:12px">'+
+     '<button onclick="vPage('+(_vp-1)+')" '+(_vp<=1?'disabled':'')+' style="padding:3px 10px">上一页</button>'+
+     ' <span class="muted">'+_vp+' / '+_vPages+'</span> '+
+     '<button onclick="vPage('+(_vp+1)+')" '+(_vp>=_vPages?'disabled':'')+' style="padding:3px 10px">下一页</button>'+
+     '</span></h2>';
+  if(!_vAll.length){ h+='<div class="muted">这一天还没有访问记录</div>'; }
+  else{
+    _vRows.forEach(function(r){
+      h+='<div class="card" style="margin-bottom:8px">';
+      h+='<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px">';
+      h+='<b style="font-size:13px">'+esc(r.ip)+'</b>';
+      h+='<span class="muted" style="font-size:11px">'+r.hits+' 次 · '+esc(String(r.first).slice(11))+' ~ '+esc(String(r.last).slice(11))+'</span>';
+      h+='</div>';
+      h+='<div style="font-size:12px;color:#9aa4b2;line-height:1.8">';
+      h+='<span class="muted">页面：</span>';
+      h+=r.pages.map(function(x){return esc(x.name)+'('+x.n+')'}).join(' · ');
+      h+='</div>';
+      if(r.anchors && r.anchors.length){
+        h+='<div style="font-size:12px;color:#e0a458;line-height:1.8">';
+        h+='<span class="muted">看过的主播：</span>';
+        h+=r.anchors.map(function(x){return esc(x.name)+'('+x.n+')'}).join(' · ');
+        h+='</div>';
+      }
+      h+='</div>';
+    });
+  }
+
+  h+='<h2>热门路径</h2><table><thead><tr><th>路径</th><th class="num">次数</th></tr></thead><tbody>';
+  (v.by_path||[]).forEach(function(x){ h+='<tr><td title="'+esc(x.raw||x.path)+'">'+esc(x.path)+'</td><td class="num">'+x.n+'</td></tr>'; });
+  h+='</tbody></table>';
+
+  h+='<h2>收到的意见（'+f.total+' 条）</h2>';
+  if(!(f.rows||[]).length){ h+='<div class="muted">还没有</div>'; }
+  else{
+    h+='<table><thead><tr><th>时间</th><th>来源</th><th>意见</th><th>想录制的主播</th><th>IP</th></tr></thead><tbody>';
+    (f.rows||[]).forEach(function(r){
+      h+='<tr><td class="muted" style="white-space:nowrap">'+esc(r.ts)+'</td>';
+      h+='<td class="muted">'+esc(r.page||'-')+'</td>';
+      h+='<td>'+(r.text?esc(r.text):'<span class=\"muted\">（空）</span>')+'</td>';
+      h+='<td style="color:#e0a458">'+esc(r.want||'')+'</td>';
+      h+='<td class="muted" style="font-size:11px">'+esc(String(r.ip||'').replace('::ffff:',''))+'</td></tr>';
+    });
+    h+='</tbody></table>';
+  }
+  // ===== 流水差异（独立标签）=====
+  try{
+    var fd={rows:[],changed:0,total:0};
+    h+='<h2>流水差异</h2>';
+    h+='<div class="muted" style="font-size:12px;margin-bottom:8px">共 '+fd.total+' 场，其中 '+fd.changed+' 场有差异。旧值=录制增量，新值=全量重算。</div>';
+    if(fd.rows&&fd.rows.length){
+      var th='';
+      fd.rows.forEach(function(r){
+        var dg=r.d_guard,dgf=r.d_gift,ds=r.d_sc,dtot=r.d_total;
+        // 原来只判断舰长/礼物/SC 三项差，漏了「合计差」——
+        //   有些记录只有合计变了（下播期间收入调整），三项都是 0 → 被 return 掉，
+        //   表现就是「明明有差异却不显示」。现在把合计也纳入判断。
+        if(Math.abs(dg)<0.01&&Math.abs(dgf)<0.01&&Math.abs(ds)<0.01&&Math.abs(dtot||0)<0.01) return;
+        var col=function(v){ return v>0?'#4a9e6b':(v<0?'#d94a7a':'#7c8aa0'); };
+        var t=r.start_ms?new Date(Number(r.start_ms)).toLocaleString('zh-CN',{hour12:false}).slice(5,16):'-';
+        th+='<tr><td>'+esc(r.uname)+'</td><td class="muted" style="font-size:11px">'+esc(t)+'</td>';
+        th+='<td class="num">'+Math.round(r.old_guard)+' → '+Math.round(r.new_guard)+'</td>';
+        th+='<td class="num" style="color:'+col(dgf)+'">'+(Math.abs(dgf)<0.01?'-':(dgf>0?'+':'')+dgf.toFixed(2))+'</td>';
+        th+='<td class="num" style="color:'+col(ds)+'">'+(Math.abs(ds)<0.01?'-':(ds>0?'+':'')+ds.toFixed(2))+'</td>';
+        // dtot 已在上面声明
+        th+='<td class="num" style="color:'+col(dtot)+';font-weight:600">'+(Math.abs(dtot)<0.01?'0':(dtot>0?'+':'')+dtot.toFixed(2))+'</td></tr>';
+      });
+      h+='<table><thead><tr><th>主播</th><th>开播</th><th class="num">舰长 旧→新</th><th class="num">礼物差</th><th class="num">SC差</th><th class="num">合计差</th></tr></thead><tbody>'+th+'</tbody></table>';
+    } else { h+='<div class="muted">暂无记录</div>'; }
+  }catch(e){ h+='<h2>流水差异</h2><div class="muted">加载失败: '+esc(e.message)+'</div>'; }
+
+  // ===== 服务状态（独立标签）=====
+  try{
+    var sv=await window.__adminGet('/admin/api/services-status');
+    h+='<h2>服务状态</h2>';
+    var upH=Math.floor((sv.system_uptime_sec||0)/3600), upM=Math.floor(((sv.system_uptime_sec||0)%3600)/60);
+    h+='<div class="muted" style="font-size:12px;margin-bottom:8px">'+(sv.stack==='split'?'当前拓扑：采集/消费分离（web + split-collector + split-consumer；旧 recorder 已停用） · ':(sv.mode==='raw-split'?'当前拓扑：raw 拆分（web + collector + authority + main-raw；旧 recorder 已停用） · ':'当前拓扑：旧架构（web + recorder） · '))+'服务器已运行 '+upH+' 小时 '+upM+' 分</div>';
+    var sh='';
+    (sv.services||[]).forEach(function(x){
+      var okc=x.active==='active'?'#4a9e6b':'#d94a7a';
+      // 合并 sysmon 的内存数据（原来分两个板块，用户要求合并）
+      var _mem = (window._svcMem && window._svcMem[x.name]);
+      sh+='<tr><td>'+esc(x.name)+(x.pid?' <span class="muted" style="font-size:11px">PID '+x.pid+'</span>':'')+'</td><td style="color:'+okc+'">'+esc(x.active)+'</td>';
+      sh+='<td class="num">'+(_mem!=null?_mem+' MB':'-')+'</td>';
+      sh+='<td class="muted" style="font-size:11px">'+esc(window._fmtLocalTime ? window._fmtLocalTime(x.since) : (x.since||'-'))+'</td><td class="num">'+x.restarts+'</td>';
+      sh+='<td class="muted" style="font-size:11px;cursor:pointer" onclick="toggleHist(this)">展开▼</td></tr>';
+      var hh='';
+      (x.history||[]).slice().reverse().forEach(function(e){
+        var cc=e.kind==='start'?'#4a9e6b':(e.kind==='fail'?'#d94a7a':'#7c8aa0');
+        hh+='<tr><td class="muted" style="font-size:11px">'+_fmtLocalTime(e.ts)+'</td><td style="color:'+cc+'">'+esc(e.kind)+'</td><td class="muted" style="font-size:11px">'+esc(e.msg)+'</td></tr>';
+      });
+      sh+='<tr style="display:none"><td colspan="6" style="background:#12161c;padding:8px 12px">'+(hh?'<table style="width:100%"><tbody>'+hh+'</tbody></table>':'<span class="muted">暂无记录</span>')+'</td></tr>';
+    });
+    h+='<table><thead><tr><th>服务</th><th>状态</th><th class="num">内存</th><th>启动时间</th><th class="num">重启次数</th><th></th></tr></thead><tbody>'+sh+'</tbody></table>';
+  }catch(e){ h+='<h2>服务状态</h2><div class="muted">加载失败: '+esc(e.message)+'</div>'; }
+
+  document.getElementById('app').innerHTML=h; var _lr=document.getElementById('lastRefresh'); if(_lr)_lr.textContent='最后刷新 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  var _vdSel=document.getElementById('vdDays'); if(_vdSel){ _vdSel.value=window._vdDay; _vdSel.onchange=function(){ window._vdDay=_vdSel.value; try{sessionStorage.setItem('adminVdDay',window._vdDay)}catch(e){} window._vPage=1; try{sessionStorage.setItem('adminVPage',1)}catch(e){} load(); }; }
+
+// 把连续内容按 <h2> 分组，变成可切换的标签页
+function buildTabs(){
+  var app=document.getElementById('app');
+  var kids=Array.prototype.slice.call(app.children);
+  if(!kids.length) return;
+  var groups=[], cur=null;
+  kids.forEach(function(el){
+    if(el.tagName==='H2'){
+      // 标题里如果带按钮（如分页），整块保留在组内
+      // 只取标题文字，不把里面的分页按钮也算进去
+      var _t = '';
+      for (var _i = 0; _i < el.childNodes.length; _i++) {
+        if (el.childNodes[_i].nodeType === 3) { _t += el.childNodes[_i].nodeValue; }
+        else break;
+      }
+      cur={title:(_t || el.textContent || '').trim(), els:[el]};
+      groups.push(cur);
+    } else if(cur){ cur.els.push(el); }
+    else { cur={title:'概览', els:[el]}; groups.push(cur); }
+  });
+  if(groups.length<2) return;
+  var bar=document.createElement('div');
+  bar.className='m-tabs';
+  var panels=[];
+  groups.forEach(function(g,i){
+    var a=document.createElement('a');
+    a.textContent=g.title.replace(/（.*?）/g,'').replace(/\(.*?\)/g,'').trim();
+    a.onclick=function(){ show(i); };
+    bar.appendChild(a);
+    var d=document.createElement('div');
+    d.className='m-panel';
+    g.els.forEach(function(e){ d.appendChild(e); });
+    panels.push(d);
+  });
+  app.innerHTML='';
+  app.appendChild(bar);
+  panels.forEach(function(d){ app.appendChild(d); });
+  var cur2=Number(sessionStorage.getItem('adminTab')||0);
+  if(cur2>=groups.length) cur2=0;
+  function show(i){
+    panels.forEach(function(d,k){ d.style.display = k===i?'block':'none'; });
+    Array.prototype.forEach.call(bar.children,function(a,k){ a.className = k===i?'on':''; });
+    sessionStorage.setItem('adminTab',i);
+  }
+  show(cur2);
+  window.__showTab=show;
+}
+
+  buildTabs();
+  if(window.__redistributeAdmin) window.__redistributeAdmin();
+}
+load().catch(function(e){ msg('页面部分数据加载失败：'+((e&&e.message)||e)+'（可刷新重试）','err'); var el=document.getElementById('app'); if(el&&!el.innerHTML.trim()) el.innerHTML='<div style="padding:16px;color:#f08">页面加载失败：'+esc((e&&e.message)||e)+' <button onclick="location.reload()">刷新</button></div>'; });
+})();
+</script>
+
+</body></html>

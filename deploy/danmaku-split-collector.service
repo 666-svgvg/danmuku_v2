@@ -1,0 +1,19 @@
+# ★★ 定律：不要用 systemctl restart 本服务来加载新代码（会断掉全部 WS + 重新拿 token = 几分钟无采集）。
+#   零断线更新 collector 代码 → bash deploy/handover-collector.sh（详见 docs/部署指南-服务器版.md「采集/消费分离」）
+[Unit]
+Description=danmaku-v2 split collector (connects Bilibili WS, writes raw_frame; 不改业务代码时不用动它)
+After=network-online.target
+Wants=network-online.target
+Before=danmaku-split-consumer.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/danmaku-v2
+ExecStart=/bin/bash /opt/danmaku-v2/deploy/split-collector.sh
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/opt/danmaku-v2/logs/split-collector.log
+StandardError=append:/opt/danmaku-v2/logs/split-collector.log
+
+[Install]
+WantedBy=multi-user.target

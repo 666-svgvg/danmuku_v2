@@ -1,0 +1,13 @@
+{
+  "name": "danmaku-station",
+  "version": "2026.12.26",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "https-proxy-agent": "7.0.6",
+    "ws": "^8.18.0"
+  }
+}

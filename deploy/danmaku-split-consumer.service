@@ -1,0 +1,26 @@
+# ★★ 定律：consumer（业务/解析/统计）可随时 systemctl restart —— collector 不断、raw_frame 缓冲、重启后从游标续上，不丢数据。
+#   collector 更新则必须走 deploy/handover-collector.sh（不要 systemctl restart collector）。
+[Unit]
+Description=danmaku-v2 split consumer (business logic; reads raw_frame; 可随时重启，不丢数据)
+After=network-online.target danmaku-split-collector.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/danmaku-v2/app
+Environment=RAW_CONSUMER=1
+Environment=RAW_CONSUMER_NAME=index-main
+Environment=RAW_CONSUMER_POLL_MS=25
+Environment=RAW_CONSUMER_BUDGET_MS=400
+Environment=RAW_CONSUMER_LEASE_TTL_MS=30000
+Environment=DB_PATH=/opt/danmaku-v2/data/v2.db
+Environment=APPDATA_DIR=/opt/danmaku-v2/app/appdata
+Environment=CONFIG=/opt/danmaku-v2/app/config.json
+ExecStart=/usr/bin/node index.js
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/danmaku-v2/logs/split-consumer.log
+StandardError=append:/opt/danmaku-v2/logs/split-consumer.log
+
+[Install]
+WantedBy=multi-user.target
